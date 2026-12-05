@@ -68,9 +68,6 @@
                     :class="'send-btn' + (canSendMessage ? ' send-btn-on' : '')">发</text>
                 <text v-else @click="stopGeneration" class="send-btn send-btn-stop">停</text>
             </div>
-
-            <Keyboard :visible="keyboardVisible" :value="currentInput" placeholder="输入内容…"
-                @update:value="onKeyboardValue" @confirm="onKeyboardConfirm" @close="closeKeyboard" />
         </div>
 
         <Loading />
@@ -83,14 +80,12 @@
 </style>
 
 <script>
-import Keyboard from '../../components/Keyboard.vue';
 import Loading from '../../components/Loading.vue';
 import ToastMessage from '../../components/ToastMessage.vue';
 import ai from './ai';
 export default {
     ...ai,
     components: {
-        Keyboard,
         Loading,
         ToastMessage
     }

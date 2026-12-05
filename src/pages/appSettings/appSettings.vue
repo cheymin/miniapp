@@ -106,14 +106,6 @@
                                 </div>
                                 <text class="arrow">›</text>
                             </div>
-                            <div class="divider"></div>
-                            <div class="item" @click="clearKeyboard">
-                                <div class="item-body">
-                                    <text class="item-title">清除输入学习</text>
-                                    <text class="item-subtitle">已记录 {{ learnedCount }} 个词，清除后候选恢复默认</text>
-                                </div>
-                                <text class="arrow">›</text>
-                            </div>
                         </div>
                         <text class="section-title">数据管理</text>
                         <div class="card">
@@ -147,16 +139,6 @@
                                 <div class="item-body">
                                     <text class="item-title">清除密码</text>
                                     <text class="item-subtitle">关闭应用锁</text>
-                                </div>
-                                <text class="arrow">›</text>
-                            </div>
-                        </div>
-                        <text class="section-title">键盘</text>
-                        <div class="card">
-                            <div class="item" @click="clearKeyboard">
-                                <div class="item-body">
-                                    <text class="item-title">输入学习</text>
-                                    <text class="item-subtitle">已记录 {{ learnedCount }} 个词</text>
                                 </div>
                                 <text class="arrow">›</text>
                             </div>
