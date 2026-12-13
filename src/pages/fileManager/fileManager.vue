@@ -2,7 +2,6 @@
     <div>
         <div class="container fm">
             <div class="fm-top">
-                <text class="fm-btn" @click="goBack">返回</text>
                 <text class="fm-path" @click="editPath">{{ currentPath }}</text>
                 <text class="fm-btn" @click="load(currentPath)">刷新</text>
             </div>
@@ -78,8 +77,9 @@
                         <text v-if="archiveBusy" class="fm-dialog-text">读取中…</text>
                     </scroller>
                     <div class="fm-dialog-actions">
-                        <text class="fm-btn" @click="closeArchive">取消</text>
-                        <text class="fm-btn fm-btn-primary" @click="extractArchive">解压到…</text>
+                        <text class="fm-btn" @click="closeArchive">{{ extracting ? '停止' : '取消' }}</text>
+                        <text v-if="!extracting" class="fm-btn fm-btn-primary" @click="extractArchive">解压到…</text>
+                        <text v-else class="fm-dialog-text">正在解压…</text>
                     </div>
                 </div>
             </div>

@@ -332,8 +332,12 @@ bool PlayerCore::startAudio(int64_t startMs)
     }
     if (source.empty()) return false;
     std::string ffmpeg = findFfmpeg();
-    std::string aplay = findAplay();
-    if (ffmpeg.empty() || aplay.empty()) return false;
+    if (ffmpeg.empty()) return false;
+
+    // 优先 tinyalsa 直出；A6 系列用 aplay 打不开 default 设备，会完全没声音
+    const bool useTinyAlsa = audioOut.open(48000, 2);
+    const int rate = useTinyAlsa ? audioOut.rate() : 48000;
+    const int channels = 2;
 
     char ss[32];
     secondsArg(startMs, ss, sizeof(ss));
@@ -353,24 +357,82 @@ bool PlayerCore::startAudio(int64_t startMs)
     decodeArgs.push_back(source);
     decodeArgs.push_back("-vn");
     decodeArgs.push_back("-ac");
-    decodeArgs.push_back("2");
+    decodeArgs.push_back(std::to_string(channels));
     decodeArgs.push_back("-ar");
-    decodeArgs.push_back("48000");
+    decodeArgs.push_back(std::to_string(rate));
     decodeArgs.push_back("-f");
     decodeArgs.push_back("s16le");
     decodeArgs.push_back("pipe:1");
 
-    std::vector<std::string> sinkArgs = {
-        aplay, "-q", "-f", "S16_LE", "-c", "2", "-r", "48000",
-    };
-
     int fds[2];
-    if (::pipe(fds) != 0) return false;
+    if (::pipe(fds) != 0)
+    {
+        audioOut.close();
+        return false;
+    }
 
     pid_t decoder = spawnProcess(decodeArgs, fds[1], STDOUT_FILENO);
+    ::close(fds[1]);
+
+    if (useTinyAlsa)
+    {
+        if (decoder <= 0)
+        {
+            ::close(fds[0]);
+            audioOut.close();
+            return false;
+        }
+        audioFfmpegPid = decoder;
+        audioSinkPid = -1;
+        audioFd = fds[0];
+
+        audioThread = std::thread([this, channels, rate]() {
+            std::vector<uint8_t> buffer(32768);
+            size_t filled = 0;
+            const size_t frameBytes = static_cast<size_t>(channels) * 2u;
+            while (!stopping)
+            {
+                ssize_t got = ::read(audioFd, buffer.data() + filled, buffer.size() - filled);
+                if (got <= 0) break;
+                filled += static_cast<size_t>(got);
+                size_t frames = frameBytes > 0 ? filled / frameBytes : 0;
+                if (frames == 0) continue;
+                const int written = audioOut.write(
+                    reinterpret_cast<const int16_t*>(buffer.data()), static_cast<int>(frames));
+                if (written < 0) break;
+                size_t consumed = frames * frameBytes;
+                if (consumed < filled)
+                {
+                    std::memmove(buffer.data(), buffer.data() + consumed, filled - consumed);
+                }
+                filled -= consumed;
+            }
+            (void)rate;
+            if (audioFd >= 0)
+            {
+                ::close(audioFd);
+                audioFd = -1;
+            }
+            audioOut.close();
+        });
+        return true;
+    }
+
+    // 回落：ffmpeg -> aplay
+    std::string aplay = findAplay();
+    if (aplay.empty())
+    {
+        if (decoder > 0) terminateGroup(decoder);
+        ::close(fds[0]);
+        return false;
+    }
+
+    std::vector<std::string> sinkArgs = {
+        aplay, "-q", "-f", "S16_LE", "-c", std::to_string(channels),
+        "-r", std::to_string(rate),
+    };
     pid_t sink = spawnProcess(sinkArgs, fds[0], STDIN_FILENO);
     ::close(fds[0]);
-    ::close(fds[1]);
 
     if (decoder <= 0 || sink <= 0)
     {
@@ -475,6 +537,7 @@ void PlayerCore::stopProcesses(bool keepBuffer)
 
     joinWorkers();
     stopping = false;
+    audioOut.close();
 
     if (!keepBuffer)
     {
@@ -490,6 +553,11 @@ void PlayerCore::joinWorkers()
     {
         ::close(videoFd);
         videoFd = -1;
+    }
+    if (audioFd >= 0)
+    {
+        ::close(audioFd);
+        audioFd = -1;
     }
 }
 

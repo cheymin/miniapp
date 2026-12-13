@@ -29,10 +29,12 @@ export type imageViewOptions = {
 
 const IMAGE_PATTERN = /\.(jpe?g|png|webp|bmp|gif)$/i;
 const MAX_IMAGES = 500;
-const MAX_SCALE = 4;
-const MIN_SCALE = 1;
-const SCALE_STEP = 0.5;
+// 不设常规上限：最大 100 倍，最小 0.05 倍（缩略查看）
+const MAX_SCALE = 100;
+const MIN_SCALE = 0.05;
+const SCALE_FACTOR = 1.25;
 const SWIPE_THRESHOLD = 36;
+const TAP_THRESHOLD = 8;
 const CONTROLS_WIDTH = 46;
 
 const imageView = defineComponent({
@@ -308,33 +310,43 @@ const imageView = defineComponent({
             this.$forceUpdate();
         },
 
+        dismissBar() {
+            if (!this.barVisible) { return; }
+            this.barVisible = false;
+            if (this.barTimer !== null) {
+                clearTimeout(this.barTimer);
+                this.barTimer = null;
+            }
+            this.$forceUpdate();
+        },
+
         prev() {
             if (this.index <= 0) { return; }
             this.index -= 1;
             this.resetImageState();
-            this.revealBar();
+            this.dismissBar();
         },
 
         next() {
             if (this.index >= this.images.length - 1) { return; }
             this.index += 1;
             this.resetImageState();
-            this.revealBar();
+            this.dismissBar();
         },
 
         zoomIn() {
             if (this.scale >= MAX_SCALE) { return; }
-            this.scale = Math.min(MAX_SCALE, this.scale + SCALE_STEP);
+            this.scale = Math.min(MAX_SCALE, this.scale * SCALE_FACTOR);
             this.clampOffsets();
-            this.revealBar();
+            this.dismissBar();
             this.$forceUpdate();
         },
 
         zoomOut() {
             if (this.scale <= MIN_SCALE) { return; }
-            this.scale = Math.max(MIN_SCALE, this.scale - SCALE_STEP);
+            this.scale = Math.max(MIN_SCALE, this.scale / SCALE_FACTOR);
             this.clampOffsets();
-            this.revealBar();
+            this.dismissBar();
             this.$forceUpdate();
         },
 
@@ -367,7 +379,6 @@ const imageView = defineComponent({
             this.dragOriginY = this.offsetY;
             this.dragDeltaX = 0;
             this.dragDeltaY = 0;
-            if (!this.barVisible) { this.revealBar(); }
         },
 
         onTouchMove(event: any) {
@@ -391,6 +402,8 @@ const imageView = defineComponent({
 
             const point = this.point(event);
             const deltaX = point.x ? point.x - this.dragStartX : this.dragDeltaX;
+            const deltaY = Math.abs(point.y ? point.y - this.dragStartY : this.dragDeltaY);
+            const tap = Math.abs(deltaX) < TAP_THRESHOLD && deltaY < TAP_THRESHOLD;
 
             // 未放大且允许滑动时左右滑动切图；放大后只做平移
             if (this.scale <= 1.01) {
@@ -404,7 +417,14 @@ const imageView = defineComponent({
                 this.offsetX = 0;
                 this.offsetY = 0;
             }
-            this.scheduleBarHide();
+            // 只有“点一下画面”才唤出/收起工具条；缩放、拖动、切图都不弹
+            if (tap) {
+                this.toggleBar();
+            } else if (Math.abs(deltaX) >= SWIPE_THRESHOLD && this.scale <= 1.01) {
+                this.dismissBar();
+            } else {
+                this.scheduleBarHide();
+            }
             this.$forceUpdate();
         },
 

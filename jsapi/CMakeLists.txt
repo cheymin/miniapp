@@ -50,4 +50,5 @@ target_link_libraries(${LIB_NAME} PRIVATE
     ${CURL_LIBRARY}
     ${SQLITE_LIBRARY}
     pthread
+    dl
     -Wl,-unresolved-symbols=ignore-all)

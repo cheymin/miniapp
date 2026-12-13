@@ -44,8 +44,8 @@
             </div>
 
             <div class="iv-controls">
-                <text :class="'iv-btn' + (scale >= 4 ? ' iv-btn-off' : '')" @click="zoomIn">＋</text>
-                <text :class="'iv-btn' + (scale <= 1 ? ' iv-btn-off' : '')" @click="zoomOut">－</text>
+                <text :class="'iv-btn' + (scale >= 100 ? ' iv-btn-off' : '')" @click="zoomIn">＋</text>
+                <text :class="'iv-btn' + (scale <= 0.05 ? ' iv-btn-off' : '')" @click="zoomOut">－</text>
                 <text :class="'iv-btn iv-btn-nav' + (index <= 0 ? ' iv-btn-off' : '')" @click="prev">↑</text>
                 <text :class="'iv-btn iv-btn-nav' + (index >= images.length - 1 ? ' iv-btn-off' : '')" @click="next">↓</text>
             </div>

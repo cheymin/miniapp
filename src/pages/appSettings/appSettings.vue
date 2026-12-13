@@ -109,6 +109,20 @@
             </div>
 
             <div class="group">
+                <text class="group-title">输入</text>
+                <div class="card">
+                    <div class="row" @click="toggleKeyboard">
+                        <div class="row-icon icon-keyboard"><text class="row-icon-text">键</text></div>
+                        <div class="row-main">
+                            <text class="row-title">输入键盘</text>
+                            <text class="row-desc">系统键盘与自带键盘切换</text>
+                        </div>
+                        <text class="row-action">{{ keyboardMode === 'builtin' ? '自带键盘' : '系统键盘' }}</text>
+                    </div>
+                </div>
+            </div>
+
+            <div class="group">
                 <text class="group-title">存储</text>
                 <div class="card">
                     <div class="row" @click="clearCache">

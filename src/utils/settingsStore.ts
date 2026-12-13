@@ -19,6 +19,8 @@ export interface AppSettings {
     apiKey: string;
     apiBaseUrl: string;
     apiModel: string;
+    // 输入法：system = 系统键盘，builtin = 自带键盘
+    keyboardMode: 'system' | 'builtin';
 }
 
 const SETTINGS_DIR = '/userdisk/.cheymin';
@@ -33,6 +35,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     apiKey: '',
     apiBaseUrl: 'https://music.cheymin.top',
     apiModel: 'netease',
+    keyboardMode: 'system',
 };
 
 let cache: AppSettings | null = null;
@@ -56,6 +59,7 @@ function normalize(raw: any): AppSettings {
         apiKey: typeof value.apiKey === 'string' ? value.apiKey : '',
         apiBaseUrl: textOr(value.apiBaseUrl, DEFAULT_SETTINGS.apiBaseUrl).replace(/\/+$/, ''),
         apiModel: textOr(value.apiModel, DEFAULT_SETTINGS.apiModel),
+        keyboardMode: value.keyboardMode === 'builtin' ? 'builtin' : 'system',
     };
 }
 

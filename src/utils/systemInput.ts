@@ -9,6 +9,7 @@
 
 import globalModule, { type Global } from 'global';
 import { showWarning } from '../components/ToastMessage';
+import { openBuiltinKeyboard, useBuiltinKeyboard } from './keyboard';
 
 const ID_RE = /^[0-9a-f]{32}$/i;
 const UUID_RE = /^[0-9a-f-]{36}$/i;
@@ -271,7 +272,7 @@ class InputSession {
 const input = new InputSession();
 
 /**
- * 用系统输入法编辑一个值，保持旧 openSoftKeyboard 的调用形态。
+ * 编辑一个值：按设置选择系统输入法或自带键盘，保持旧 openSoftKeyboard 的调用形态。
  * 取消输入或校验失败时不写回。
  */
 export function openSystemInput(
@@ -279,7 +280,7 @@ export function openSystemInput(
     set: (value: string) => void,
     validate?: (value: string) => string | undefined
 ) {
-    input.open({ value: get(), placeholder: '请输入', maxlength: 2048 }).then((result) => {
+    const apply = (result: SystemInputResult) => {
         if (result.error) {
             showWarning('系统输入法不可用');
             return;
@@ -293,6 +294,20 @@ export function openSystemInput(
             return;
         }
         set(value);
+    };
+
+    useBuiltinKeyboard().then((builtin) => {
+        if (builtin) {
+            openBuiltinKeyboard({
+                value: get(),
+                placeholder: '请输入',
+                maxlength: 2048,
+            }).then(apply);
+            return;
+        }
+        input.open({ value: get(), placeholder: '请输入', maxlength: 2048 }).then(apply);
+    }).catch(() => {
+        input.open({ value: get(), placeholder: '请输入', maxlength: 2048 }).then(apply);
     });
 }
 

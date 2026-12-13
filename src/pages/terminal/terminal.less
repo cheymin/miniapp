@@ -1,4 +1,4 @@
-// 终端页：黑底绿字，命令通过设备 Shell 在线执行。
+// 终端页：黑底绿字，SSH 风格提示符，命令通过设备 Shell 执行。
 @import url('../../styles/section.less');
 
 .term {
@@ -70,30 +70,20 @@
     color: #ff8f8f;
 }
 
-.term-quick {
-    height: 24px;
-    padding: 2px 6px;
-    display: flex;
-    flex-direction: row;
-    align-items: center;
+.term-line-rc {
+    color: #e0b070;
 }
 
-.term-chip {
-    height: 19px;
-    margin-right: 4px;
-    padding: 0 7px;
-    line-height: 19px;
+.term-busy {
+    height: 16px;
+    padding: 0 8px;
     font-size: 10px;
-    color: #86b39a;
-    background-color: #0d1511;
-    border-width: 1px;
-    border-color: #1b2a22;
-    border-radius: 7px;
+    color: #e0b070;
 }
 
 .term-input-row {
     height: 34px;
-    padding: 3px 8px;
+    padding: 3px 6px;
     display: flex;
     flex-direction: row;
     align-items: center;
@@ -101,37 +91,57 @@
     border-top-color: #142019;
 }
 
-.term-prompt {
+.term-linebox {
     flex: 1;
     height: 28px;
-    margin-right: 5px;
-    padding: 0 10px;
-    line-height: 28px;
-    font-size: 13px;
-    color: #7df0b0;
+    margin-right: 4px;
+    padding: 0 6px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
     background-color: #0b120e;
     border-width: 1px;
     border-color: #1c2c23;
-    border-radius: 9px;
+    border-radius: 6px;
 }
 
-.term-prompt-busy {
-    color: #4e7d63;
+.term-prompt {
+    font-size: 10px;
+    color: #57d695;
+}
+
+.term-draft {
+    flex: 1;
+    margin-left: 4px;
+    font-size: 11px;
+    color: #e6f5ec;
+}
+
+.term-draft-empty {
+    color: #3f5c4c;
+}
+
+.term-caret {
+    width: 8px;
+    font-size: 11px;
+    color: #57d695;
 }
 
 .term-action {
-    width: 34px;
-    height: 28px;
-    margin-left: 4px;
-    line-height: 28px;
+    width: 28px;
+    height: 26px;
+    margin-left: 3px;
+    line-height: 26px;
     text-align: center;
-    font-size: 13px;
+    font-size: 12px;
     color: #a9d9bf;
     background-color: #101a15;
-    border-radius: 9px;
+    border-radius: 6px;
 }
 
 .term-action-run {
+    width: 38px;
+    font-size: 11px;
     color: #04120a;
     background-color: #57d695;
 }

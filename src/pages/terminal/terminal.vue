@@ -21,7 +21,7 @@
     <div>
         <div class="container term">
             <div class="term-head">
-                <text class="term-title">终端</text>
+                <text class="term-title">Terminal</text>
                 <text class="term-cwd">{{ cwd }}</text>
                 <text @click="clearOutput" class="term-head-btn">清</text>
                 <text @click="goBack" class="term-head-btn">返</text>
@@ -33,17 +33,18 @@
                     :class="'term-line term-line-' + line.type">{{ line.text }}</text>
             </scroller>
 
-            <div class="term-quick">
-                <text v-for="cmd in quickCommands" :key="cmd" class="term-chip"
-                    @click="runQuick(cmd)">{{ cmd }}</text>
-            </div>
+            <text v-if="busy" class="term-busy">执行中…</text>
 
             <div class="term-input-row">
-                <text :class="'term-prompt' + (busy ? ' term-prompt-busy' : '')"
-                    @click="openCommandInput">{{ busy ? '执行中…' : '输入命令…' }}</text>
-                <text class="term-action" @click="repeatLast">↑</text>
+                <div class="term-linebox" @click="editCommand">
+                    <text class="term-prompt" lines="1">{{ prompt }}</text>
+                    <text :class="'term-draft' + (draft ? '' : ' term-draft-empty')" lines="1">{{ draft || '点击输入命令' }}</text>
+                    <text v-if="!busy" class="term-caret">▌</text>
+                </div>
+                <text class="term-action" @click="historyUp">↑</text>
+                <text class="term-action" @click="historyDown">↓</text>
                 <text :class="'term-action term-action-run' + (busy ? ' term-action-disabled' : '')"
-                    @click="openCommandInput">执</text>
+                    @click="submit">执行</text>
             </div>
         </div>
         <ToastMessage />

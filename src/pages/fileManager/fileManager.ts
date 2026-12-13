@@ -74,6 +74,12 @@ const fileManager = defineComponent({
             archivePath: '',
             archiveTitle: '',
             archiveEntries: [] as string[],
+            extracting: false,
+            extractCanceled: false,
+            extractTarget: '',
+            extractTimer: null as number | null,
+            extractPidFile: '/tmp/cheymin-extract.pid',
+            extractLog: '/tmp/cheymin-extract.log',
         };
     },
 
@@ -82,6 +88,17 @@ const fileManager = defineComponent({
         const options = (page.loadOptions || page.options || {}) as fileManagerOptions;
         this.currentPath = (options.path || '/userdisk').trim() || '/userdisk';
         this.load(this.currentPath);
+    },
+
+    unmounted() {
+        if (this.extracting) {
+            this.extractCanceled = true;
+            this.killExtract().catch(() => undefined);
+        }
+        if (this.extractTimer !== null) {
+            clearTimeout(this.extractTimer);
+            this.extractTimer = null;
+        }
     },
 
     methods: {
@@ -291,12 +308,17 @@ const fileManager = defineComponent({
         },
 
         closeArchive() {
+            if (this.extracting) {
+                this.cancelExtract();
+                return;
+            }
             this.archiveVisible = false;
             this.archiveBusy = false;
             this.$forceUpdate();
         },
 
         extractArchive() {
+            if (this.extracting) { return; }
             const path = this.archivePath;
             if (!path) { return; }
             const suggestion = joinPath(this.currentPath, baseName(this.archiveName(path)));
@@ -313,27 +335,92 @@ const fileManager = defineComponent({
         },
 
         async doExtract(path: string, target: string) {
+            if (this.extracting) { return; }
+            this.extractCanceled = false;
+            this.extractTarget = target;
             this.archiveBusy = true;
+            this.extracting = true;
             this.$forceUpdate();
             try {
                 const isZip = ZIP_PATTERN.test(path);
                 const command = isZip
-                    ? `mkdir -p ${shellQuote(target)} && unzip -o ${shellQuote(path)} -d ${shellQuote(target)} 2>&1 | tail -n 5`
-                    : `mkdir -p ${shellQuote(target)} && tar -xf ${shellQuote(path)} -C ${shellQuote(target)} 2>&1 | tail -n 5`;
-                const output = await exec(command);
-                const verified = await exec(`ls -1 ${shellQuote(target)} 2>/dev/null | head -n 3`);
-                if (!(verified || '').trim()) {
-                    throw new Error(String(output || '').trim() || '解压失败');
-                }
+                    ? `unzip -o ${shellQuote(path)} -d ${shellQuote(target)}`
+                    : `tar -xf ${shellQuote(path)} -C ${shellQuote(target)}`;
+                // 解压放到后台执行，记下真实 pid；取消时可以直接 kill 掉，避免“返回了还在解压”
+                await exec(
+                    `rm -f ${shellQuote(this.extractPidFile)} ${shellQuote(this.extractLog)}; ` +
+                    `mkdir -p ${shellQuote(target)}; ` +
+                    `${command} > ${shellQuote(this.extractLog)} 2>&1 & ` +
+                    `echo $! > ${shellQuote(this.extractPidFile)}`
+                );
+                this.pollExtract();
+            } catch (e) {
+                this.extracting = false;
+                this.archiveBusy = false;
+                showError(String(e || '解压失败'));
+                this.$forceUpdate();
+            }
+        },
+
+        async killExtract() {
+            const pidRaw = await exec(`cat ${shellQuote(this.extractPidFile)} 2>/dev/null`);
+            const pid = (pidRaw || '').trim();
+            if (pid) {
+                await exec(`kill -9 ${pid} 2>/dev/null; true`);
+            }
+            await exec(`rm -f ${shellQuote(this.extractPidFile)}`);
+        },
+
+        async cancelExtract() {
+            this.extractCanceled = true;
+            this.extracting = false;
+            this.archiveBusy = false;
+            if (this.extractTimer !== null) {
+                clearTimeout(this.extractTimer);
+                this.extractTimer = null;
+            }
+            await this.killExtract().catch(() => undefined);
+            this.archiveVisible = false;
+            showWarning('已停止解压');
+            this.$forceUpdate();
+        },
+
+        async pollExtract() {
+            if (!this.extracting) { return; }
+            const pidRaw = await exec(`cat ${shellQuote(this.extractPidFile)} 2>/dev/null`);
+            const pid = (pidRaw || '').trim();
+            let alive = false;
+            if (pid) {
+                const check = await exec(`kill -0 ${pid} 2>/dev/null && echo yes`);
+                alive = (check || '').indexOf('yes') >= 0;
+            }
+            if (alive) {
+                this.extractTimer = setTimeout(() => this.pollExtract(), 500) as unknown as number;
+                return;
+            }
+
+            const canceled = this.extractCanceled;
+            const target = this.extractTarget;
+            this.extracting = false;
+            this.archiveBusy = false;
+            this.extractTimer = null;
+
+            const verified = await exec(`ls -1 ${shellQuote(target)} 2>/dev/null | head -n 3`);
+            const logText = await exec(`tail -n 6 ${shellQuote(this.extractLog)} 2>/dev/null`);
+            await exec(`rm -f ${shellQuote(this.extractPidFile)} ${shellQuote(this.extractLog)}`);
+
+            if (canceled) {
+                this.$forceUpdate();
+                return;
+            }
+            if (!(verified || '').trim()) {
+                showError(String(logText || '').trim() || '解压失败');
+            } else {
                 showSuccess(`已解压到 ${target}`);
                 this.archiveVisible = false;
                 this.load(this.currentPath);
-            } catch (e) {
-                showError(String(e || '解压失败'));
-            } finally {
-                this.archiveBusy = false;
-                this.$forceUpdate();
             }
+            this.$forceUpdate();
         },
 
         createFolder() {

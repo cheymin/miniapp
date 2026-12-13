@@ -23,30 +23,17 @@ import { exec, shellQuote } from '../../utils/nativeShell';
 export type terminalOptions = {};
 
 interface TermLine {
-    type: 'sys' | 'cmd' | 'out' | 'err';
+    type: 'sys' | 'cmd' | 'out' | 'err' | 'rc';
     text: string;
 }
 
-const MAX_OUTPUT = 12000;
-const MAX_LINES = 240;
+const MAX_LINES = 400;
+const MAX_HISTORY = 100;
+const RC_MARK = '__CHEYMIN_RC__:';
+const PWD_MARK = '__CHEYMIN_PWD__:';
 
 function stripAnsi(value: string): string {
     return String(value || '').replace(/\u001b\[[0-9;]*m/g, '');
-}
-
-function resolvePath(base: string, target: string): string {
-    if (!target || target === '.') { return base; }
-    const start = target.charAt(0) === '/' ? target : `${base}/${target}`;
-    const parts: string[] = [];
-    start.split('/').forEach((part) => {
-        if (!part || part === '.') { return; }
-        if (part === '..') {
-            parts.pop();
-        } else {
-            parts.push(part);
-        }
-    });
-    return `/${parts.join('/')}`;
 }
 
 const terminal = defineComponent({
@@ -54,16 +41,27 @@ const terminal = defineComponent({
         return {
             $page: {} as FalconPage<terminalOptions>,
             cwd: '/userdisk',
+            user: 'root',
+            host: 'cheymin',
             busy: false,
+            draft: '',
             history: [] as string[],
+            historyIndex: -1,
+            historyDraft: '',
             lines: [] as TermLine[],
-            quickCommands: ['pwd', 'ls', 'df -h', 'free', 'ps', 'uname -a'],
+            startedAt: 0,
         };
     },
 
+    computed: {
+        prompt(): string {
+            return `${this.user}@${this.host}:${this.cwd}$`;
+        },
+    },
+
     mounted() {
-        this.pushLine('sys', 'Cheymin Terminal · 命令通过设备 Shell 执行');
-        this.pushLine('sys', `当前目录 ${this.cwd}`);
+        this.pushLine('sys', 'Cheymin Terminal —— 输入命令后按“确定”执行');
+        this.pushLine('sys', '支持 cd / 管道 / 重定向；↑ ↓ 调历史，help 查看帮助');
     },
 
     methods: {
@@ -73,11 +71,8 @@ const terminal = defineComponent({
 
         pushLine(type: TermLine['type'], text: string) {
             const raw = stripAnsi(text);
-            const parts = raw.split('\n');
-            parts.forEach((part) => {
-                if (this.lines.length >= MAX_LINES) {
-                    this.lines.shift();
-                }
+            raw.split('\n').forEach((part) => {
+                if (this.lines.length >= MAX_LINES) { this.lines.shift(); }
                 this.lines.push({ type, text: part.length ? part : ' ' });
             });
             this.$forceUpdate();
@@ -106,82 +101,136 @@ const terminal = defineComponent({
             this.$forceUpdate();
         },
 
-        openCommandInput() {
+        editCommand() {
             if (this.busy) { return; }
             openSystemInput(
-                () => '',
+                () => this.draft,
                 (value) => {
-                    const command = value.trim();
-                    if (command) { this.run(command); }
+                    this.draft = value;
+                    this.historyIndex = -1;
+                    this.$forceUpdate();
                 }
             );
         },
 
-        repeatLast() {
-            if (this.busy) { return; }
-            const last = this.history[this.history.length - 1];
-            openSystemInput(
-                () => last || '',
-                (value) => {
-                    const command = value.trim();
-                    if (command) { this.run(command); }
-                }
-            );
+        async submit() {
+            const command = (this.draft || '').trim();
+            if (!command || this.busy) { return; }
+            this.draft = '';
+            this.historyIndex = -1;
+            await this.run(command);
         },
 
-        runQuick(command: string) {
-            if (this.busy) { return; }
-            this.run(command);
+        historyUp() {
+            if (this.busy || !this.history.length) { return; }
+            if (this.historyIndex < 0) {
+                this.historyDraft = this.draft;
+                this.historyIndex = this.history.length - 1;
+            } else if (this.historyIndex > 0) {
+                this.historyIndex -= 1;
+            }
+            this.draft = this.history[this.historyIndex];
+            this.$forceUpdate();
+        },
+
+        historyDown() {
+            if (this.busy || this.historyIndex < 0) { return; }
+            if (this.historyIndex < this.history.length - 1) {
+                this.historyIndex += 1;
+                this.draft = this.history[this.historyIndex];
+            } else {
+                this.historyIndex = -1;
+                this.draft = this.historyDraft;
+            }
+            this.$forceUpdate();
+        },
+
+        localHelp() {
+            this.pushLine('sys', 'cd <路径>        切换目录（支持 ~ 和 ..）');
+            this.pushLine('sys', 'ls / cat / ps     普通 Shell 命令');
+            this.pushLine('sys', 'history           查看历史命令');
+            this.pushLine('sys', 'clear             清屏');
+            this.pushLine('sys', 'up / down         调出上一条 / 下一条历史');
         },
 
         async run(command: string) {
             const cmd = command.trim();
             if (!cmd || this.busy) { return; }
-            if (this.history[this.history.length - 1] !== cmd) {
-                this.history.push(cmd);
-                if (this.history.length > 100) { this.history.shift(); }
-            }
-            this.pushLine('cmd', `${this.cwd} $ ${cmd}`);
 
             if (cmd === 'clear' || cmd === 'cls') {
                 this.clearOutput();
                 return;
             }
-
-            if (cmd === 'cd' || cmd.indexOf('cd ') === 0) {
-                await this.changeDirectory(cmd.slice(2).trim());
+            if (cmd === 'help') {
+                this.pushLine('cmd', `${this.prompt} ${cmd}`);
+                this.localHelp();
+                return;
+            }
+            if (cmd === 'history') {
+                this.pushLine('cmd', `${this.prompt} ${cmd}`);
+                if (!this.history.length) { this.pushLine('out', '(空)'); }
+                this.history.forEach((item, index) => {
+                    this.pushLine('out', `${String(index + 1).padStart(3, ' ')}  ${item}`);
+                });
+                return;
+            }
+            if (cmd === 'up') {
+                this.historyUp();
+                return;
+            }
+            if (cmd === 'down') {
+                this.historyDown();
                 return;
             }
 
+            if (this.history[this.history.length - 1] !== cmd) {
+                this.history.push(cmd);
+                if (this.history.length > MAX_HISTORY) { this.history.shift(); }
+            }
+
+            this.pushLine('cmd', `${this.prompt} ${cmd}`);
             this.busy = true;
+            this.startedAt = Date.now();
             this.$forceUpdate();
+
             try {
-                const output = await exec(`cd ${shellQuote(this.cwd)} && (${cmd}) 2>&1`);
-                this.pushLine('out', output && output.length ? output : '(无输出)');
+                // 和真实 shell 一样：先切到当前目录，再执行；末尾回传退出码和 pwd
+                const wrapped = [
+                    `cd ${shellQuote(this.cwd)} 2>/dev/null`,
+                    `${cmd} 2>&1`,
+                    `__cheymin_rc=$?`,
+                    `echo ""`,
+                    `echo "${RC_MARK}$__cheymin_rc"`,
+                    `echo "${PWD_MARK}$(pwd)"`,
+                ].join('; ');
+                const output = await exec(wrapped);
+
+                let rc = 0;
+                let nextCwd = this.cwd;
+                const body: string[] = [];
+                String(output || '').split('\n').forEach((line) => {
+                    if (line.indexOf(RC_MARK) === 0) {
+                        rc = Number(line.slice(RC_MARK.length)) || 0;
+                        return;
+                    }
+                    if (line.indexOf(PWD_MARK) === 0) {
+                        const value = line.slice(PWD_MARK.length).trim();
+                        if (value.charAt(0) === '/') { nextCwd = value.replace(/\/+$/, '') || '/'; }
+                        return;
+                    }
+                    body.push(line);
+                });
+
+                const text = body.join('\n').replace(/\s+$/, '');
+                if (text) { this.pushLine('out', text); }
+                this.cwd = nextCwd;
+                if (rc !== 0) {
+                    const cost = Date.now() - this.startedAt;
+                    this.pushLine('rc', `[exit ${rc} · ${cost}ms]`);
+                }
             } catch (e) {
                 this.pushLine('err', String(e || '命令执行失败'));
                 showError('命令执行失败');
-            } finally {
-                this.busy = false;
-                this.$forceUpdate();
-            }
-        },
-
-        async changeDirectory(target: string) {
-            const dest = resolvePath(this.cwd, target || '/userdisk');
-            this.busy = true;
-            this.$forceUpdate();
-            try {
-                const output = await exec(`cd ${shellQuote(dest)} 2>/dev/null && pwd`);
-                const resolved = (output || '').trim();
-                if (resolved.charAt(0) === '/') {
-                    this.cwd = resolved.replace(/\/+$/, '') || '/';
-                    this.pushLine('sys', `切换到 ${this.cwd}`);
-                } else {
-                    this.pushLine('err', `目录不存在：${dest}`);
-                }
-            } catch (e) {
-                this.pushLine('err', `目录不存在：${dest}`);
             } finally {
                 this.busy = false;
                 this.$forceUpdate();

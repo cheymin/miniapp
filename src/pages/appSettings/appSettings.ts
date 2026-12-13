@@ -24,7 +24,7 @@ import { DEFAULT_SETTINGS, loadSettings, saveSettings } from '../../utils/settin
 
 export type appSettingsOptions = {};
 
-const APP_VERSION = '3.0.0';
+const APP_VERSION = '3.1.0';
 const LEGACY_CACHE = '/userdisk/.cheymin/player';
 const TEMP_CACHE = '/tmp/cheymin-player';
 const BAR_OPTIONS = [2000, 4000, 8000, 0];
@@ -40,6 +40,7 @@ const appSettings = defineComponent({
             viewerSwipe: DEFAULT_SETTINGS.viewerSwipe,
             transferPort: DEFAULT_SETTINGS.transferPort,
             transferRoot: DEFAULT_SETTINGS.transferRoot,
+            keyboardMode: DEFAULT_SETTINGS.keyboardMode as 'system' | 'builtin',
         };
     },
 
@@ -63,6 +64,7 @@ const appSettings = defineComponent({
             this.viewerSwipe = settings.viewerSwipe;
             this.transferPort = settings.transferPort;
             this.transferRoot = settings.transferRoot;
+            this.keyboardMode = settings.keyboardMode;
             this.$forceUpdate();
         },
 
@@ -105,6 +107,18 @@ const appSettings = defineComponent({
                 await saveSettings({ viewerSwipe: !this.viewerSwipe });
                 this.viewerSwipe = !this.viewerSwipe;
                 this.$forceUpdate();
+            } catch (e) {
+                showError(`保存失败: ${e}`);
+            }
+        },
+
+        async toggleKeyboard() {
+            const next = this.keyboardMode === 'builtin' ? 'system' : 'builtin';
+            try {
+                await saveSettings({ keyboardMode: next });
+                this.keyboardMode = next;
+                this.$forceUpdate();
+                showSuccess(next === 'builtin' ? '已切换到自带键盘' : '已切换到系统键盘');
             } catch (e) {
                 showError(`保存失败: ${e}`);
             }

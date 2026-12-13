@@ -14,6 +14,7 @@
     "videoPlayer": "pages/videoPlayer/videoPlayer.vue",
     "music": "pages/music/music.vue",
     "editor": "pages/editor/editor.vue",
+    "keyboard": "pages/keyboard/keyboard.vue",
     "transfer": "pages/transfer/transfer.vue",
     "update": "pages/update/update.vue"
   },

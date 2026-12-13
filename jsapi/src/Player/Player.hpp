@@ -25,12 +25,14 @@
 #include <sys/types.h>
 #include <thread>
 
+#include "AudioOut.hpp"
+
 // 播放内核：B 站同款「原生软解 + 画布送帧」结构。
 //
 // - 视频：/usr/bin/ffmpeg 解码成 BGRA rawvideo，经管道写入 JS 传入的
 //   ImageData ArrayBuffer（零拷贝），JS 每帧只需 putImageData。
-// - 音频：ffmpeg 解 PCM 直接管道给 aplay，两条进程各自成组，
-//   暂停/继续用 SIGSTOP/SIGCONT，避免重新起流。
+// - 音频：优先 libtinyalsa 直出（A 系列固件绕开 alsa-lib），失败再回落到
+//   ffmpeg -> aplay；暂停/继续用 SIGSTOP/SIGCONT，避免重新起流。
 // - 进度以单调时钟为准，暂停时冻结，不依赖解码帧数。
 class PlayerCore
 {
@@ -89,6 +91,9 @@ private:
     pid_t audioFfmpegPid = -1;
     pid_t audioSinkPid = -1;
     int videoFd = -1;
+    int audioFd = -1;
+
+    AudioOut audioOut;
 
     std::thread videoThread;
     std::thread audioThread;
