@@ -224,6 +224,9 @@ std::string settingsJson()
     out["apiKey"] = value.value("apiKey", std::string(""));
     out["apiBaseUrl"] = value.value("apiBaseUrl", std::string("https://music.cheymin.top"));
     out["apiModel"] = value.value("apiModel", std::string("netease"));
+    out["galleryDir"] = value.value("galleryDir", std::string("/userdisk"));
+    out["viewerBarHideMs"] = value.value("viewerBarHideMs", 2000);
+    out["viewerSwipe"] = value.value("viewerSwipe", true);
     return out.dump();
 }
 
@@ -257,6 +260,9 @@ label{font-size:12px;color:#8f96b3}
   <label>API Key</label><input type="text" id="apiKey" placeholder="可留空">
   <label>API 地址</label><input type="text" id="apiBaseUrl" placeholder="https://music.cheymin.top">
   <label>音源</label><input type="text" id="apiModel" placeholder="netease">
+  <label>图库默认目录</label><input type="text" id="galleryDir" placeholder="/userdisk">
+  <label>查看器工具条隐藏毫秒（0 = 永久隐藏）</label><input type="text" id="viewerBarHideMs" placeholder="2000">
+  <label><input type="checkbox" id="viewerSwipe" style="width:auto;height:auto;margin-right:6px">允许滑动切换图片</label>
   <button onclick="save()">保存设置</button><div class="st" id="sst"></div>
 </div>
 <script>
@@ -285,11 +291,17 @@ function loadSettings(){fetch('/api/settings').then(r=>r.json()).then(d=>{
   document.getElementById('apiKey').value=d.apiKey||'';
   document.getElementById('apiBaseUrl').value=d.apiBaseUrl||'';
   document.getElementById('apiModel').value=d.apiModel||'';
+  document.getElementById('galleryDir').value=d.galleryDir||'';
+  document.getElementById('viewerBarHideMs').value=String(d.viewerBarHideMs===undefined?2000:d.viewerBarHideMs);
+  document.getElementById('viewerSwipe').checked=d.viewerSwipe!==false;
 })}
 function save(){
   var body={apiKey:document.getElementById('apiKey').value,
     apiBaseUrl:document.getElementById('apiBaseUrl').value,
-    apiModel:document.getElementById('apiModel').value};
+    apiModel:document.getElementById('apiModel').value,
+    galleryDir:document.getElementById('galleryDir').value,
+    viewerBarHideMs:Number(document.getElementById('viewerBarHideMs').value)||0,
+    viewerSwipe:document.getElementById('viewerSwipe').checked};
   fetch('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
     .then(r=>r.json()).then(d=>{document.getElementById('sst').textContent=d.ok?'已保存':'保存失败'});
 }
@@ -733,13 +745,21 @@ void TransferServer::saveSettings(int fd, const std::string& body)
         }
     }
 
-    const char* keys[] = {"apiKey", "apiBaseUrl", "apiModel"};
-    for (const char* key : keys)
+    const char* textKeys[] = {"apiKey", "apiBaseUrl", "apiModel", "galleryDir"};
+    for (const char* key : textKeys)
     {
         if (incoming.contains(key) && incoming[key].is_string())
         {
             current[key] = incoming[key];
         }
+    }
+    if (incoming.contains("viewerBarHideMs") && incoming["viewerBarHideMs"].is_number())
+    {
+        current["viewerBarHideMs"] = incoming["viewerBarHideMs"];
+    }
+    if (incoming.contains("viewerSwipe") && incoming["viewerSwipe"].is_boolean())
+    {
+        current["viewerSwipe"] = incoming["viewerSwipe"];
     }
 
     ::mkdir("/userdisk/.cheymin", 0755);
