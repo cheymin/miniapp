@@ -12,6 +12,9 @@
     "fileManager": "pages/fileManager/fileManager.vue",
     "terminal": "pages/terminal/terminal.vue",
     "videoPlayer": "pages/videoPlayer/videoPlayer.vue",
+    "music": "pages/music/music.vue",
+    "editor": "pages/editor/editor.vue",
+    "transfer": "pages/transfer/transfer.vue",
     "update": "pages/update/update.vue"
   },
   "options": {

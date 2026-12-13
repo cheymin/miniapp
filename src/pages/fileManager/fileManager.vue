@@ -9,6 +9,7 @@
 
             <div class="fm-toolbar">
                 <text class="fm-btn" @click="openSelected">打开</text>
+                <text class="fm-btn" @click="editSelected">编辑</text>
                 <text class="fm-btn" @click="goUp">上级</text>
                 <text class="fm-btn" @click="createFolder">新建</text>
                 <text class="fm-btn" @click="renameSelected">改名</text>
@@ -43,6 +44,42 @@
                     <div class="fm-dialog-actions">
                         <text class="fm-btn" @click="deleteVisible = false">取消</text>
                         <text class="fm-btn fm-btn-danger" @click="confirmDelete">删除</text>
+                    </div>
+                </div>
+            </div>
+
+            <div v-if="amrVisible" class="fm-mask">
+                <div class="fm-dialog fm-amr">
+                    <text class="fm-dialog-title">应用安装包</text>
+                    <div class="fm-amr-body">
+                        <image v-if="amrIcon" class="fm-amr-icon" :src="amrIcon" :style="{ width: '42px', height: '42px' }" resize="contain" />
+                        <div v-else class="fm-amr-icon fm-amr-icon-empty">
+                            <text class="fm-amr-icon-text">应</text>
+                        </div>
+                        <div class="fm-amr-info">
+                            <text class="fm-amr-name">{{ amrName }}</text>
+                            <text class="fm-amr-line">AppID：{{ amrAppid }}</text>
+                            <text class="fm-amr-line">版本：{{ amrVersion }}</text>
+                        </div>
+                    </div>
+                    <text v-if="amrBusy" class="fm-dialog-text">处理中…</text>
+                    <div class="fm-dialog-actions">
+                        <text class="fm-btn" @click="cancelAmr">取消</text>
+                        <text class="fm-btn fm-btn-primary" @click="installAmr">安装</text>
+                    </div>
+                </div>
+            </div>
+
+            <div v-if="archiveVisible" class="fm-mask">
+                <div class="fm-dialog">
+                    <text class="fm-dialog-title">{{ archiveTitle }}</text>
+                    <scroller class="fm-preview" scroll-direction="vertical">
+                        <text v-for="(entry, index) in archiveEntries" :key="index" class="fm-archive-row">{{ entry }}</text>
+                        <text v-if="archiveBusy" class="fm-dialog-text">读取中…</text>
+                    </scroller>
+                    <div class="fm-dialog-actions">
+                        <text class="fm-btn" @click="closeArchive">取消</text>
+                        <text class="fm-btn fm-btn-primary" @click="extractArchive">解压到…</text>
                     </div>
                 </div>
             </div>

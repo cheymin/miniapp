@@ -1,0 +1,191 @@
+// 音乐页：紧凑横屏布局，列表可滚动，底部固定播放条。
+@import url('../../styles/section.less');
+
+.music {
+    background-color: #08070f;
+    padding: 4px 8px 2px;
+    display: flex;
+    flex-direction: column;
+}
+
+.mu-top {
+    height: 20px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+}
+
+.mu-title {
+    margin-right: 6px;
+    font-size: 13px;
+    font-weight: bold;
+    color: #ffffff;
+}
+
+.mu-sub {
+    flex: 1;
+    font-size: 10px;
+    color: #6b7088;
+}
+
+.mu-btn {
+    margin-left: 6px;
+    height: 18px;
+    line-height: 18px;
+    padding: 0 7px;
+    font-size: 10px;
+    color: #aab3e0;
+    background-color: #171a2b;
+    border-radius: 9px;
+}
+
+.mu-list {
+    flex: 1;
+    margin-top: 2px;
+    background-color: #0d0e18;
+    border-radius: 10px;
+}
+
+.mu-row {
+    height: 30px;
+    padding: 0 6px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+}
+
+.mu-row-active {
+    background-color: #1b1f36;
+}
+
+.mu-index {
+    width: 16px;
+    font-size: 9px;
+    color: #555b78;
+}
+
+.mu-cover {
+    margin-right: 6px;
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    background-color: #1a1d2c;
+}
+
+.mu-cover-empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.mu-cover-text {
+    font-size: 12px;
+    color: #5d6488;
+}
+
+.mu-main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+
+.mu-name {
+    font-size: 11px;
+    color: #e8ebff;
+}
+
+.mu-artist {
+    font-size: 9px;
+    color: #6b7088;
+}
+
+.mu-dur {
+    width: 34px;
+    text-align: right;
+    font-size: 9px;
+    color: #555b78;
+}
+
+.mu-empty {
+    padding: 14px 0;
+    text-align: center;
+    font-size: 10px;
+    color: #5d6380;
+}
+
+.mu-lyric {
+    height: 16px;
+    line-height: 16px;
+    margin-top: 2px;
+    text-align: center;
+    font-size: 10px;
+    color: #8f9bd8;
+}
+
+.mu-player {
+    height: 38px;
+    margin-top: 2px;
+    padding: 0 6px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    background-color: #121321;
+    border-radius: 10px;
+}
+
+.mu-pbtn {
+    margin-right: 5px;
+    width: 34px;
+    height: 24px;
+    line-height: 24px;
+    text-align: center;
+    font-size: 10px;
+    color: #cfd5ff;
+    background-color: #1c2032;
+    border-radius: 8px;
+}
+
+.mu-play {
+    width: 42px;
+    color: #ffffff;
+    background-color: #4b4bd0;
+}
+
+.mu-now {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+
+.mu-now-name {
+    font-size: 11px;
+    color: #e8ebff;
+}
+
+.mu-now-artist {
+    font-size: 9px;
+    color: #6b7088;
+}
+
+.mu-progress {
+    width: 70px;
+    height: 4px;
+    margin: 0 6px;
+    background-color: #22253a;
+    border-radius: 2px;
+}
+
+.mu-progress-fill {
+    height: 4px;
+    background-color: #7a6dff;
+    border-radius: 2px;
+}
+
+.mu-time {
+    width: 62px;
+    text-align: right;
+    font-size: 9px;
+    color: #7c84a3;
+}

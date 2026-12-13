@@ -20,12 +20,14 @@ import { showError, showSuccess } from '../../components/ToastMessage';
 import { loadPassword, savePassword } from '../../utils/password';
 import { openSystemInput } from '../../utils/systemInput';
 import { exec } from '../../utils/nativeShell';
+import { DEFAULT_SETTINGS, loadSettings, saveSettings } from '../../utils/settingsStore';
 
 export type appSettingsOptions = {};
 
 const APP_VERSION = '3.0.0';
 const LEGACY_CACHE = '/userdisk/.cheymin/player';
 const TEMP_CACHE = '/tmp/cheymin-player';
+const BAR_OPTIONS = [2000, 4000, 8000, 0];
 
 const appSettings = defineComponent({
     data() {
@@ -33,14 +35,105 @@ const appSettings = defineComponent({
             $page: {} as FalconPage<appSettingsOptions>,
             hasPassword: false,
             version: APP_VERSION,
+            galleryDir: DEFAULT_SETTINGS.galleryDir,
+            viewerBarHideMs: DEFAULT_SETTINGS.viewerBarHideMs,
+            viewerSwipe: DEFAULT_SETTINGS.viewerSwipe,
+            transferPort: DEFAULT_SETTINGS.transferPort,
+            transferRoot: DEFAULT_SETTINGS.transferRoot,
         };
+    },
+
+    computed: {
+        viewerBarLabel(): string {
+            if (this.viewerBarHideMs <= 0) { return '永久隐藏'; }
+            return `${Math.round(this.viewerBarHideMs / 1000)} 秒`;
+        },
     },
 
     mounted() {
         this.refreshPasswordState();
+        this.refreshSettings();
     },
 
     methods: {
+        async refreshSettings() {
+            const settings = await loadSettings(true);
+            this.galleryDir = settings.galleryDir;
+            this.viewerBarHideMs = settings.viewerBarHideMs;
+            this.viewerSwipe = settings.viewerSwipe;
+            this.transferPort = settings.transferPort;
+            this.transferRoot = settings.transferRoot;
+            this.$forceUpdate();
+        },
+
+        editGalleryDir() {
+            openSystemInput(
+                () => this.galleryDir,
+                async (value) => {
+                    const target = value.trim();
+                    if (!target) { return; }
+                    try {
+                        await saveSettings({ galleryDir: target });
+                        this.galleryDir = target;
+                        showSuccess('默认目录已保存');
+                    } catch (e) {
+                        showError(`保存失败: ${e}`);
+                    }
+                },
+                (value) => {
+                    if (!value.trim()) { return '请输入目录路径'; }
+                    if (!value.trim().startsWith('/')) { return '请输入绝对路径'; }
+                }
+            );
+        },
+
+        async cycleViewerBar() {
+            const index = BAR_OPTIONS.indexOf(this.viewerBarHideMs);
+            const next = BAR_OPTIONS[(index + 1) % BAR_OPTIONS.length];
+            try {
+                await saveSettings({ viewerBarHideMs: next });
+                this.viewerBarHideMs = next;
+                this.$forceUpdate();
+                showSuccess(next <= 0 ? '工具条已永久隐藏' : `工具条将在 ${next / 1000} 秒后隐藏`);
+            } catch (e) {
+                showError(`保存失败: ${e}`);
+            }
+        },
+
+        async toggleViewerSwipe() {
+            try {
+                await saveSettings({ viewerSwipe: !this.viewerSwipe });
+                this.viewerSwipe = !this.viewerSwipe;
+                this.$forceUpdate();
+            } catch (e) {
+                showError(`保存失败: ${e}`);
+            }
+        },
+
+        editTransferRoot() {
+            openSystemInput(
+                () => this.transferRoot,
+                async (value) => {
+                    const target = value.trim();
+                    if (!target) { return; }
+                    try {
+                        await saveSettings({ transferRoot: target });
+                        this.transferRoot = target;
+                        showSuccess('共享目录已保存');
+                    } catch (e) {
+                        showError(`保存失败: ${e}`);
+                    }
+                },
+                (value) => {
+                    if (!value.trim().startsWith('/')) { return '请输入绝对路径'; }
+                }
+            );
+        },
+
+        openTransfer() {
+            $falcon.navTo('transfer', {});
+        },
+
         async refreshPasswordState() {
             this.hasPassword = !!(await loadPassword());
         },

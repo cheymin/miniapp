@@ -1,0 +1,49 @@
+<template>
+    <div>
+        <div class="container tf">
+            <div class="tf-top">
+                <text class="tf-btn" @click="goBack">返回</text>
+                <text class="tf-title">文件快传</text>
+                <text class="tf-state">{{ running ? '运行中' : '已停止' }}</text>
+                <text class="tf-btn" @click="refresh">刷新</text>
+            </div>
+
+            <div class="tf-body">
+                <div class="tf-card">
+                    <text class="tf-label">同局域网设备在浏览器打开</text>
+                    <text v-if="running && url" class="tf-url">{{ url }}</text>
+                    <text v-else class="tf-url tf-url-off">{{ busy ? '正在启动…' : '服务未开启' }}</text>
+                    <text class="tf-hint">支持上传文件到笔、下载共享目录里的文件；网页底部可直接修改 API Key、API 地址等设置。</text>
+                </div>
+
+                <div class="tf-meta">
+                    <text class="tf-meta-item">端口 {{ port || portTarget }}</text>
+                    <text class="tf-meta-item">目录 {{ root }}</text>
+                </div>
+
+                <text v-if="error" class="tf-error">{{ error }}</text>
+
+                <div class="tf-actions">
+                    <text v-if="!running" class="tf-btn tf-btn-primary" @click="startServer">开启快传</text>
+                    <text v-else class="tf-btn tf-btn-danger" @click="stopServer(false)">停止快传</text>
+                </div>
+            </div>
+        </div>
+        <ToastMessage />
+    </div>
+</template>
+
+<style lang="less" scoped>
+@import url('transfer.less');
+</style>
+
+<script>
+import ToastMessage from '../../components/ToastMessage.vue';
+import transfer from './transfer';
+export default {
+    ...transfer,
+    components: {
+        ToastMessage
+    }
+}
+</script>

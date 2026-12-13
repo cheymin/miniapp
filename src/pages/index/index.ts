@@ -65,6 +65,7 @@ const index = defineComponent({
                 { key: 'ai', name: 'AI 助手', icon: aiIcon, theme: 'theme-ai' },
                 { key: 'gallery', name: '图库', icon: imageIcon, theme: 'theme-image' },
                 { key: 'file', name: '文件', icon: fileIcon, theme: 'theme-file' },
+                { key: 'music', name: '音乐', glyph: '音', theme: 'theme-music' },
                 { key: 'video', name: '视频', icon: videoIcon, theme: 'theme-video' },
                 { key: 'terminal', name: '终端', glyph: '>_', theme: 'theme-terminal' },
                 { key: 'appsManage', name: '应用', glyph: '应', theme: 'theme-apps' },
@@ -280,6 +281,9 @@ const index = defineComponent({
                     break;
                 case 'file':
                     $falcon.navTo('fileManager', {});
+                    break;
+                case 'music':
+                    $falcon.navTo('music', {});
                     break;
                 case 'video':
                     this.openVideoPlayer();

@@ -33,7 +33,16 @@ class App extends $falcon.App {
     // 屏幕分辨率适配机制:
     // 当 viewPort 设置750时, 所有元素尺寸可按照设计稿为 750px 宽度标准编写,
     // 最后系统会动态计算屏幕实际尺寸并显示.
-    // this.setViewPort(750)
+    // 视频播放画布要求 1:1：viewport 取横屏逻辑宽，否则 canvas 会被宿主整体拉伸。
+    try {
+      const env = $falcon && $falcon.env ? $falcon.env : null
+      if (env && typeof this.setViewPort === 'function') {
+        const logicalW = Math.max(env.deviceWidth || 0, env.deviceHeight || 0)
+        if (logicalW > 0) this.setViewPort(logicalW)
+      }
+    } catch (e) {
+      // 宿主没有 env / setViewPort 时保持默认，页面自己兜底
+    }
 
     // 设置页面基类,应用全局的$falcon.Page将被替换成此处指定的BasePage.
     // 继承自$falcon.Page的页面将继承自改基类.

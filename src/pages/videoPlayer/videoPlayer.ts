@@ -43,33 +43,21 @@ function formatTime(seconds: number): string {
 }
 
 /**
- * 取画布上下文：不同固件对 createCanvasContext 的参数形态不一致，
- * 这里按「全局工厂 → ref.getContext」的顺序尝试，全部失败返回 null。
+ * 取画布上下文。真机实测：必须用全局 createCanvasContext(el)，
+ * 只调 el.getContext('2d') 会拿到空上下文，表现为「固件不支持画布播放」。
  */
 function acquireCanvas(ref: any, width: number, height: number): { ctx: any; imageData: any } | null {
+    if (!ref) { return null; }
+
     const globalObject: any = typeof globalThis !== 'undefined' ? globalThis : {};
-    let factory: any = globalObject.createCanvasContext;
-
-    if (typeof factory !== 'function') {
-        try {
-            const weex = globalObject.weex;
-            const mod = weex && typeof weex.requireModule === 'function' ? weex.requireModule('canvas') : null;
-            if (mod && typeof mod.createCanvasContext === 'function') {
-                factory = mod.createCanvasContext.bind(mod);
-            }
-        } catch {
-            factory = null;
-        }
-    }
-
     let ctx: any = null;
-    if (typeof factory === 'function') {
-        try {
-            const created = factory('2d', ref);
-            ctx = created && typeof created.getContext === 'function' ? created.getContext('2d') : created;
-        } catch {
-            ctx = null;
+
+    try {
+        if (typeof globalObject.createCanvasContext === 'function') {
+            ctx = globalObject.createCanvasContext(ref);
         }
+    } catch {
+        ctx = null;
     }
     if (!ctx && ref && typeof ref.getContext === 'function') {
         try {
@@ -83,12 +71,33 @@ function acquireCanvas(ref: any, width: number, height: number): { ctx: any; ima
     try {
         if (ctx.fillStyle !== undefined) { ctx.fillStyle = '#000000'; }
         ctx.fillRect(0, 0, width, height);
-        const imageData = ctx.getImageData(0, 0, width, height);
-        if (!imageData || !imageData.data || !imageData.data.buffer) { return null; }
-        return { ctx, imageData };
     } catch {
-        return null;
+        // 画黑底失败不影响后续上屏
     }
+
+    let imageData: any = null;
+    try {
+        if (typeof ctx.createImageData === 'function') {
+            const created = ctx.createImageData(width, height);
+            if (created && created.data && typeof created.data.set === 'function') {
+                imageData = created;
+            }
+        }
+    } catch {
+        imageData = null;
+    }
+    if (!imageData) {
+        try {
+            const read = ctx.getImageData(0, 0, width, height);
+            if (read && read.data && typeof read.data.set === 'function') {
+                imageData = read;
+            }
+        } catch {
+            imageData = null;
+        }
+    }
+    if (!imageData || typeof ctx.putImageData !== 'function') { return null; }
+    return { ctx, imageData };
 }
 
 const videoPlayer = defineComponent({
@@ -122,6 +131,8 @@ const videoPlayer = defineComponent({
             player: null as any,
             context: null as any,
             imageData: null as any,
+            frameBuffer: null as ArrayBuffer | null,
+            frameView: null as any,
             hasFfmpeg: false,
             startedAt: 0,
             lastFrame: -1,
@@ -216,7 +227,14 @@ const videoPlayer = defineComponent({
                 // 等一帧，确保 canvas 已经挂载
                 await this.sleep(60);
                 if (!this.setupCanvas()) {
-                    throw new Error('当前固件不支持画布播放（createCanvasContext 不可用）');
+                    const g: any = typeof globalThis !== 'undefined' ? globalThis : {};
+                    const hasFactory = typeof g.createCanvasContext === 'function';
+                    const ref: any = this.$refs.videoCanvas;
+                    const hasGetContext = !!(ref && typeof ref.getContext === 'function');
+                    throw new Error(
+                        `画布初始化失败（createCanvasContext=${hasFactory ? '有' : '无'}，` +
+                        `ref=${ref ? '有' : '无'}，getContext=${hasGetContext ? '有' : '无'}）`
+                    );
                 }
 
                 this.message = '正在启动解码...';
@@ -257,13 +275,20 @@ const videoPlayer = defineComponent({
             this.context = canvas.ctx;
             this.imageData = canvas.imageData;
 
-            const buffer = canvas.imageData.data.buffer;
+            // 原生解码写入独立的 ArrayBuffer，再用 ImageData.data.set 整块拷贝上屏。
+            // 不能直接 attach ImageData 的底层缓冲：部分固件的 ImageData 是只读视图。
+            const need = this.screenWidth * this.screenHeight * 4;
+            if (!this.frameBuffer || this.frameBuffer.byteLength !== need) {
+                this.frameBuffer = new ArrayBuffer(need);
+                this.frameView = new (Uint8ClampedArray as any)(this.frameBuffer);
+            }
+
             if (!this.player) {
                 this.player = Player;
             }
             let attached = false;
             try {
-                attached = this.player.attach(buffer, this.screenWidth, this.screenHeight);
+                attached = this.player.attach(this.frameBuffer, this.screenWidth, this.screenHeight);
             } catch {
                 attached = false;
             }
@@ -271,7 +296,7 @@ const videoPlayer = defineComponent({
                 // 上次异常退出可能还占着旧缓冲，先停掉再试一次
                 try {
                     this.player.control('stop');
-                    attached = this.player.attach(buffer, this.screenWidth, this.screenHeight);
+                    attached = this.player.attach(this.frameBuffer, this.screenWidth, this.screenHeight);
                 } catch {
                     attached = false;
                 }
@@ -334,7 +359,13 @@ const videoPlayer = defineComponent({
             if (seq !== this.lastFrame) {
                 this.lastFrame = seq;
                 try {
-                    this.context.putImageData(this.imageData, 0, 0);
+                    if (this.frameBuffer && this.imageData && this.imageData.data) {
+                        if (!this.frameView) {
+                            this.frameView = new (Uint8ClampedArray as any)(this.frameBuffer);
+                        }
+                        this.imageData.data.set(this.frameView);
+                        this.context.putImageData(this.imageData, 0, 0);
+                    }
                     this.hasFrame = true;
                     this.buffering = false;
                 } catch {

@@ -57,6 +57,58 @@
             </div>
 
             <div class="group">
+                <text class="group-title">图库与图片</text>
+                <div class="card">
+                    <div class="row" @click="editGalleryDir">
+                        <div class="row-icon icon-gallery"><text class="row-icon-text">图</text></div>
+                        <div class="row-main">
+                            <text class="row-title">图库默认目录</text>
+                            <text class="row-desc">{{ galleryDir }}</text>
+                        </div>
+                        <text class="row-action">修改</text>
+                    </div>
+                    <div class="row row-line" @click="cycleViewerBar">
+                        <div class="row-icon icon-viewer"><text class="row-icon-text">条</text></div>
+                        <div class="row-main">
+                            <text class="row-title">查看器工具条</text>
+                            <text class="row-desc">无操作后自动隐藏</text>
+                        </div>
+                        <text class="row-action">{{ viewerBarLabel }}</text>
+                    </div>
+                    <div class="row row-line" @click="toggleViewerSwipe">
+                        <div class="row-icon icon-swipe"><text class="row-icon-text">滑</text></div>
+                        <div class="row-main">
+                            <text class="row-title">滑动切换图片</text>
+                            <text class="row-desc">关闭后只能用右侧按钮翻页</text>
+                        </div>
+                        <text class="row-action">{{ viewerSwipe ? '已开启' : '已关闭' }}</text>
+                    </div>
+                </div>
+            </div>
+
+            <div class="group">
+                <text class="group-title">文件快传</text>
+                <div class="card">
+                    <div class="row" @click="openTransfer">
+                        <div class="row-icon icon-transfer"><text class="row-icon-text">传</text></div>
+                        <div class="row-main">
+                            <text class="row-title">局域网快传 / 网页设置</text>
+                            <text class="row-desc">同网设备上传下载，网页里改 API Key</text>
+                        </div>
+                        <text class="row-action">›</text>
+                    </div>
+                    <div class="row row-line" @click="editTransferRoot">
+                        <div class="row-icon icon-cache"><text class="row-icon-text">夹</text></div>
+                        <div class="row-main">
+                            <text class="row-title">共享目录</text>
+                            <text class="row-desc">{{ transferRoot }}</text>
+                        </div>
+                        <text class="row-action">修改</text>
+                    </div>
+                </div>
+            </div>
+
+            <div class="group">
                 <text class="group-title">存储</text>
                 <div class="card">
                     <div class="row" @click="clearCache">

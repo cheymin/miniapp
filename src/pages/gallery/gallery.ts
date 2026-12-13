@@ -21,6 +21,7 @@ import { openSystemInput } from '../../utils/systemInput';
 import { list } from '../../utils/nativeShell';
 import { normalizeImageUrl, clearImageUrlCache } from '../../utils/imageUtils';
 import { getCachedScreenSize, getScreenSize } from '../../utils/device';
+import { loadSettings, saveSettings } from '../../utils/settingsStore';
 
 export type galleryOptions = {
     path?: string;
@@ -98,13 +99,13 @@ const gallery = defineComponent({
     mounted() {
         const page = this.$page as any;
         const options = (page.loadOptions || page.options || {}) as galleryOptions;
-        this.root = (options.path || '/userdisk').trim() || '/userdisk';
+        this.root = (options.path || '').trim();
         clearImageUrlCache();
         getScreenSize().then((size) => {
             this.screenWidth = size.width;
             this.screenHeight = size.height;
         }).catch(() => undefined);
-        this.scan();
+        this.prepare(options);
     },
 
     unmounted() {
@@ -112,11 +113,22 @@ const gallery = defineComponent({
     },
 
     methods: {
+        async prepare(options: galleryOptions) {
+            if (!this.root) {
+                const settings = await loadSettings();
+                this.root = settings.galleryDir;
+            }
+            this.scan();
+        },
+
         editPath() {
             openSystemInput(
                 () => this.root,
                 (value) => {
-                    this.root = value.trim() || '/userdisk';
+                    const target = value.trim();
+                    if (!target) { return; }
+                    this.root = target;
+                    saveSettings({ galleryDir: target }).catch(() => undefined);
                     this.scan();
                 },
                 (value) => {

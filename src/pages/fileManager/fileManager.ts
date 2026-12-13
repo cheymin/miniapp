@@ -16,13 +16,16 @@
 // along with miniapp.  If not, see <https://www.gnu.org/licenses/>.
 
 import { defineComponent } from 'vue';
-import { showError, showSuccess } from '../../components/ToastMessage';
+import { showError, showSuccess, showWarning } from '../../components/ToastMessage';
 import { openSystemInput } from '../../utils/systemInput';
+import { normalizeImageUrl } from '../../utils/imageUtils';
+import { installAmrPackage } from '../../utils/appRegistry';
 import type { FileEntry } from '../../utils/nativeShell';
 import {
     baseName,
     copy,
     exists,
+    exec,
     joinPath,
     list,
     mkdir,
@@ -30,6 +33,7 @@ import {
     readText,
     remove,
     rename,
+    shellQuote,
 } from '../../utils/nativeShell';
 
 export type fileManagerOptions = {
@@ -39,6 +43,9 @@ export type fileManagerOptions = {
 const IMAGE_PATTERN = /\.(jpe?g|png|webp|bmp|gif|heic|avif)$/i;
 const TEXT_PATTERN = /\.(txt|md|json|log|ini|conf|cfg|xml|html|css|js|ts|vue|yaml|yml|sh|csv)$/i;
 const VIDEO_PATTERN = /\.(mp4|mkv|mov|avi|webm|flv|ts|m3u8)$/i;
+const AMR_PATTERN = /\.amr$/i;
+const ZIP_PATTERN = /\.(zip)$/i;
+const TAR_PATTERN = /\.(tar|tar\.gz|tgz|tar\.bz2|tbz2)$/i;
 
 const fileManager = defineComponent({
     data() {
@@ -53,6 +60,20 @@ const fileManager = defineComponent({
             previewTitle: '',
             previewText: '',
             deleteVisible: false,
+
+            amrVisible: false,
+            amrBusy: false,
+            amrName: '',
+            amrAppid: '',
+            amrVersion: '',
+            amrIcon: '',
+            amrPath: '',
+
+            archiveVisible: false,
+            archiveBusy: false,
+            archivePath: '',
+            archiveTitle: '',
+            archiveEntries: [] as string[],
         };
     },
 
@@ -133,19 +154,20 @@ const fileManager = defineComponent({
                 this.load(item.path);
                 return;
             }
+            if (AMR_PATTERN.test(item.name)) {
+                this.parseAmr(item);
+                return;
+            }
+            if (ZIP_PATTERN.test(item.name) || TAR_PATTERN.test(item.name)) {
+                this.openArchive(item);
+                return;
+            }
             if (IMAGE_PATTERN.test(item.name)) {
                 $falcon.navTo('imageView', { path: item.path });
                 return;
             }
             if (TEXT_PATTERN.test(item.name)) {
-                try {
-                    this.previewText = await readText(item.path);
-                    this.previewTitle = item.name;
-                    this.previewVisible = true;
-                    this.$forceUpdate();
-                } catch (e) {
-                    showError(String(e || '文件读取失败'));
-                }
+                this.openEditor(item);
                 return;
             }
             if (VIDEO_PATTERN.test(item.name)) {
@@ -154,6 +176,164 @@ const fileManager = defineComponent({
             }
 
             showSuccess(`${item.name}  ${this.formatSize(item.size)}`);
+        },
+
+        openEditor(item: FileEntry) {
+            $falcon.navTo('editor', { path: item.path });
+        },
+
+        editSelected() {
+            const item = this.requireSelected();
+            if (!item) { return; }
+            if (item.dir) {
+                showError('目录不能编辑');
+                return;
+            }
+            if (!TEXT_PATTERN.test(item.name)) {
+                showWarning('该文件不是文本文件');
+                return;
+            }
+            this.openEditor(item);
+        },
+
+        async parseAmr(item: FileEntry) {
+            this.amrPath = item.path;
+            this.amrName = item.name;
+            this.amrAppid = '';
+            this.amrVersion = '';
+            this.amrIcon = '';
+            this.amrBusy = true;
+            this.amrVisible = true;
+            this.$forceUpdate();
+
+            try {
+                const raw = await exec(`unzip -p ${shellQuote(item.path)} manifest.json 2>/dev/null`);
+                if (!raw || raw.trim().charAt(0) !== '{') {
+                    throw new Error('不是有效的 .amr 安装包（缺少 manifest.json）');
+                }
+                const manifest = JSON.parse(raw);
+                this.amrAppid = String(manifest.appid || manifest.appId || '未知');
+                this.amrName = String(manifest.appName || manifest.name || item.name);
+                this.amrVersion = String(manifest.version || '-');
+
+                const icon = String(manifest.icon || 'app_icon.png');
+                if (icon && icon.indexOf('..') < 0 && icon.charAt(0) !== '/') {
+                    const temp = `/tmp/cheymin-amr-icon-${Date.now()}.png`;
+                    await exec(`unzip -p ${shellQuote(item.path)} ${shellQuote(icon)} > ${shellQuote(temp)} 2>/dev/null`);
+                    const sizeRaw = await exec(`stat -c '%s' ${shellQuote(temp)} 2>/dev/null`);
+                    if (Number((sizeRaw || '').trim()) > 0) {
+                        this.amrIcon = normalizeImageUrl(temp);
+                    }
+                }
+            } catch (e) {
+                showError(String(e || '解析安装包失败'));
+            } finally {
+                this.amrBusy = false;
+                this.$forceUpdate();
+            }
+        },
+
+        cancelAmr() {
+            this.amrVisible = false;
+            this.amrBusy = false;
+            this.$forceUpdate();
+        },
+
+        async installAmr() {
+            if (this.amrBusy || !this.amrPath) { return; }
+            this.amrBusy = true;
+            this.$forceUpdate();
+            try {
+                await installAmrPackage(this.amrPath);
+                showSuccess('安装完成');
+                this.amrVisible = false;
+            } catch (e) {
+                showError(String(e || '安装失败'));
+            } finally {
+                this.amrBusy = false;
+                this.$forceUpdate();
+            }
+        },
+
+        archiveName(path: string): string {
+            return path.replace(/\.(zip|tar|tar\.gz|tgz|tar\.bz2|tbz2)$/i, '');
+        },
+
+        async openArchive(item: FileEntry) {
+            this.archivePath = item.path;
+            this.archiveTitle = item.name;
+            this.archiveEntries = [];
+            this.archiveBusy = true;
+            this.archiveVisible = true;
+            this.$forceUpdate();
+
+            try {
+                let raw = '';
+                if (ZIP_PATTERN.test(item.name)) {
+                    raw = await exec(`unzip -l ${shellQuote(item.path)} 2>/dev/null | head -n 300`);
+                    raw.split('\n').forEach((line) => {
+                        const match = /^\s*(\d+)\s+\S+\s+\S+\s+(.+)$/.exec(line);
+                        if (match && match[2]) { this.archiveEntries.push(match[2].trim()); }
+                    });
+                } else {
+                    raw = await exec(`tar -tf ${shellQuote(item.path)} 2>/dev/null | head -n 300`);
+                    this.archiveEntries = (raw || '').split('\n').map((line) => line.trim()).filter(Boolean);
+                }
+                if (!this.archiveEntries.length) {
+                    this.archiveEntries = ['（无法读取条目，仍可直接解压）'];
+                }
+            } catch (e) {
+                showError(String(e || '读取压缩包失败'));
+            } finally {
+                this.archiveBusy = false;
+                this.$forceUpdate();
+            }
+        },
+
+        closeArchive() {
+            this.archiveVisible = false;
+            this.archiveBusy = false;
+            this.$forceUpdate();
+        },
+
+        extractArchive() {
+            const path = this.archivePath;
+            if (!path) { return; }
+            const suggestion = joinPath(this.currentPath, baseName(this.archiveName(path)));
+            openSystemInput(
+                () => suggestion,
+                (value) => {
+                    const target = value.trim() || suggestion;
+                    this.doExtract(path, target);
+                },
+                (value) => {
+                    if (!value.trim()) { return '请输入解压目录'; }
+                }
+            );
+        },
+
+        async doExtract(path: string, target: string) {
+            this.archiveBusy = true;
+            this.$forceUpdate();
+            try {
+                const isZip = ZIP_PATTERN.test(path);
+                const command = isZip
+                    ? `mkdir -p ${shellQuote(target)} && unzip -o ${shellQuote(path)} -d ${shellQuote(target)} 2>&1 | tail -n 5`
+                    : `mkdir -p ${shellQuote(target)} && tar -xf ${shellQuote(path)} -C ${shellQuote(target)} 2>&1 | tail -n 5`;
+                const output = await exec(command);
+                const verified = await exec(`ls -1 ${shellQuote(target)} 2>/dev/null | head -n 3`);
+                if (!(verified || '').trim()) {
+                    throw new Error(String(output || '').trim() || '解压失败');
+                }
+                showSuccess(`已解压到 ${target}`);
+                this.archiveVisible = false;
+                this.load(this.currentPath);
+            } catch (e) {
+                showError(String(e || '解压失败'));
+            } finally {
+                this.archiveBusy = false;
+                this.$forceUpdate();
+            }
         },
 
         createFolder() {

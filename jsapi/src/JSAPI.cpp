@@ -22,10 +22,11 @@
 #include "Player/JSPlayer.hpp"
 #include "ScanInput/JSScanInput.hpp"
 #include "Shell/JSShell.hpp"
+#include "Transfer/JSTransfer.hpp"
 
 using namespace JQUTIL_NS;
 
-static std::vector<std::string> exportList = {"AI", "ScanInput", "Shell", "Player"};
+static std::vector<std::string> exportList = {"AI", "ScanInput", "Shell", "Player", "Transfer"};
 static int module_init(JSContext *ctx, JSModuleDef *m)
 {
     auto env = JQUTIL_NS::JQModuleEnv::CreateModule(ctx, m, "langningchen");
@@ -33,6 +34,7 @@ static int module_init(JSContext *ctx, JSModuleDef *m)
     env->setModuleExport("ScanInput", createScanInput(env.get()));
     env->setModuleExport("Shell", createShell(env.get()));
     env->setModuleExport("Player", createPlayer(env.get()));
+    env->setModuleExport("Transfer", createTransfer(env.get()));
     env->setModuleExportDone(JS_UNDEFINED, exportList);
     return 0;
 }

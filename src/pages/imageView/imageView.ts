@@ -20,6 +20,7 @@ import { showError } from '../../components/ToastMessage';
 import { list, statPath, parentPath, baseName } from '../../utils/nativeShell';
 import { normalizeImageUrl } from '../../utils/imageUtils';
 import { getCachedScreenSize, getScreenSize } from '../../utils/device';
+import { loadSettings } from '../../utils/settingsStore';
 
 export type imageViewOptions = {
     path?: string;
@@ -61,6 +62,12 @@ const imageView = defineComponent({
             dragOriginY: 0,
             dragDeltaX: 0,
             dragDeltaY: 0,
+
+            barVisible: true,
+            barHideMs: 2000,
+            swipeEnabled: true,
+            barTimer: null as number | null,
+            settingsReady: false,
         };
     },
 
@@ -113,6 +120,7 @@ const imageView = defineComponent({
             this.screenHeight = size.height;
         }).catch(() => undefined);
         this.scan(options.index || 0);
+        this.applySettings();
     },
 
     unmounted() {
@@ -120,9 +128,63 @@ const imageView = defineComponent({
             clearTimeout(this.spinnerTimer);
             this.spinnerTimer = null;
         }
+        if (this.barTimer !== null) {
+            clearTimeout(this.barTimer);
+            this.barTimer = null;
+        }
     },
 
     methods: {
+        async applySettings() {
+            const settings = await loadSettings();
+            this.barHideMs = settings.viewerBarHideMs;
+            this.swipeEnabled = settings.viewerSwipe;
+            this.settingsReady = true;
+            // 永久隐藏（0）时直接收起，点按画面仍可临时唤出
+            this.barVisible = this.barHideMs !== 0;
+            this.scheduleBarHide();
+            this.$forceUpdate();
+        },
+
+        scheduleBarHide() {
+            if (this.barTimer !== null) {
+                clearTimeout(this.barTimer);
+                this.barTimer = null;
+            }
+            // 永久隐藏：不自动出现，也不自动收起；点一下画面仍可临时唤出
+            if (this.barHideMs <= 0) { return; }
+            if (!this.barVisible) { return; }
+            this.barTimer = setTimeout(() => {
+                this.barTimer = null;
+                if (this.dragging) {
+                    this.scheduleBarHide();
+                    return;
+                }
+                this.barVisible = false;
+                this.$forceUpdate();
+            }, this.barHideMs) as unknown as number;
+        },
+
+        revealBar() {
+            this.barVisible = true;
+            this.scheduleBarHide();
+            this.$forceUpdate();
+        },
+
+        toggleBar() {
+            if (this.barVisible) {
+                this.barVisible = false;
+                if (this.barTimer !== null) {
+                    clearTimeout(this.barTimer);
+                    this.barTimer = null;
+                }
+            } else {
+                this.barVisible = true;
+                this.scheduleBarHide();
+            }
+            this.$forceUpdate();
+        },
+
         maxOffsetX(): number {
             return Math.max(0, (this.stageWidth * (this.scale - 1)) / 2);
         },
@@ -250,18 +312,21 @@ const imageView = defineComponent({
             if (this.index <= 0) { return; }
             this.index -= 1;
             this.resetImageState();
+            this.revealBar();
         },
 
         next() {
             if (this.index >= this.images.length - 1) { return; }
             this.index += 1;
             this.resetImageState();
+            this.revealBar();
         },
 
         zoomIn() {
             if (this.scale >= MAX_SCALE) { return; }
             this.scale = Math.min(MAX_SCALE, this.scale + SCALE_STEP);
             this.clampOffsets();
+            this.revealBar();
             this.$forceUpdate();
         },
 
@@ -269,6 +334,7 @@ const imageView = defineComponent({
             if (this.scale <= MIN_SCALE) { return; }
             this.scale = Math.max(MIN_SCALE, this.scale - SCALE_STEP);
             this.clampOffsets();
+            this.revealBar();
             this.$forceUpdate();
         },
 
@@ -301,6 +367,7 @@ const imageView = defineComponent({
             this.dragOriginY = this.offsetY;
             this.dragDeltaX = 0;
             this.dragDeltaY = 0;
+            if (!this.barVisible) { this.revealBar(); }
         },
 
         onTouchMove(event: any) {
@@ -325,16 +392,19 @@ const imageView = defineComponent({
             const point = this.point(event);
             const deltaX = point.x ? point.x - this.dragStartX : this.dragDeltaX;
 
-            // 未放大时左右滑动切图；放大后只做平移
+            // 未放大且允许滑动时左右滑动切图；放大后只做平移
             if (this.scale <= 1.01) {
-                if (deltaX <= -SWIPE_THRESHOLD) {
-                    this.next();
-                } else if (deltaX >= SWIPE_THRESHOLD) {
-                    this.prev();
+                if (this.swipeEnabled) {
+                    if (deltaX <= -SWIPE_THRESHOLD) {
+                        this.next();
+                    } else if (deltaX >= SWIPE_THRESHOLD) {
+                        this.prev();
+                    }
                 }
                 this.offsetX = 0;
                 this.offsetY = 0;
             }
+            this.scheduleBarHide();
             this.$forceUpdate();
         },
 
