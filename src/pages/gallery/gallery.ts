@@ -16,33 +16,99 @@
 // along with miniapp.  If not, see <https://www.gnu.org/licenses/>.
 
 import { defineComponent } from 'vue';
-import { showError, showSuccess } from '../../components/ToastMessage';
+import { showError } from '../../components/ToastMessage';
 import { openSystemInput } from '../../utils/systemInput';
 import { list } from '../../utils/nativeShell';
-import { normalizeImageUrl } from '../../utils/imageUtils';
+import { normalizeImageUrl, clearImageUrlCache } from '../../utils/imageUtils';
+import { getCachedScreenSize, getScreenSize } from '../../utils/device';
 
 export type galleryOptions = {
     path?: string;
 };
 
+interface GalleryItem {
+    path: string;
+    url: string;
+    name: string;
+    mtime: number;
+}
+
 const IMAGE_PATTERN = /\.(jpe?g|png|webp|bmp|gif)$/i;
-const MAX_IMAGES = 240;
+const MAX_IMAGES = 400;
+// 分批上屏：一次只创建 16 个原生图片视图，避免 200+ 张封面同时请求把解码器打满
+const BATCH_SIZE = 16;
+const BATCH_INTERVAL = 80;
+const COLUMNS = 4;
+const GRID_PADDING = 8;
+const CELL_GAP = 4;
 
 const gallery = defineComponent({
     data() {
         return {
             $page: {} as FalconPage<galleryOptions>,
             root: '/userdisk',
-            images: [] as string[],
+            images: [] as GalleryItem[],
             loading: false,
+            visibleCount: 0,
+            screenWidth: getCachedScreenSize().width,
+            screenHeight: getCachedScreenSize().height,
+            batchTimer: null as number | null,
         };
+    },
+
+    computed: {
+        visibleImages(): GalleryItem[] {
+            return this.images.slice(0, this.visibleCount);
+        },
+
+        cellWidth(): number {
+            return Math.floor((this.screenWidth - GRID_PADDING * 2) / COLUMNS) - CELL_GAP;
+        },
+
+        cellHeight(): number {
+            return Math.round(this.cellWidth * 0.62);
+        },
+
+        cellStyle(): any {
+            return {
+                width: `${this.cellWidth + CELL_GAP}px`,
+            };
+        },
+
+        thumbStyle(): any {
+            return {
+                width: `${this.cellWidth}px`,
+                height: `${this.cellHeight}px`,
+            };
+        },
+
+        nameStyle(): any {
+            return {
+                width: `${this.cellWidth}px`,
+            };
+        },
+
+        progressText(): string {
+            if (this.loading) { return '扫描中…'; }
+            if (!this.images.length) { return '0 张'; }
+            return `${this.images.length} 张`;
+        },
     },
 
     mounted() {
         const page = this.$page as any;
         const options = (page.loadOptions || page.options || {}) as galleryOptions;
         this.root = (options.path || '/userdisk').trim() || '/userdisk';
+        clearImageUrlCache();
+        getScreenSize().then((size) => {
+            this.screenWidth = size.width;
+            this.screenHeight = size.height;
+        }).catch(() => undefined);
         this.scan();
+    },
+
+    unmounted() {
+        this.stopBatch();
     },
 
     methods: {
@@ -59,7 +125,7 @@ const gallery = defineComponent({
             );
         },
 
-        async collect(dir: string, depth: number, result: string[]) {
+        async collect(dir: string, depth: number, result: GalleryItem[]) {
             if (depth < 0 || result.length >= MAX_IMAGES) { return; }
             let entries;
             try {
@@ -73,7 +139,12 @@ const gallery = defineComponent({
                     if (entry.name.charAt(0) === '.') { continue; }
                     await this.collect(entry.path, depth - 1, result);
                 } else if (IMAGE_PATTERN.test(entry.name)) {
-                    result.push(entry.path);
+                    result.push({
+                        path: entry.path,
+                        url: normalizeImageUrl(entry.path),
+                        name: entry.name,
+                        mtime: entry.mtime,
+                    });
                 }
             }
         },
@@ -82,22 +153,49 @@ const gallery = defineComponent({
             const root = this.root.trim();
             if (!root) { return; }
             this.loading = true;
+            this.stopBatch();
             this.images = [];
+            this.visibleCount = 0;
             this.$forceUpdate();
 
             try {
-                const result: string[] = [];
+                const result: GalleryItem[] = [];
                 await this.collect(root, 2, result);
-                result.sort();
-                this.images = result.map((path) => normalizeImageUrl(path));
+                // 新照片排在前面更像相册
+                result.sort((a, b) => b.mtime - a.mtime || a.path.localeCompare(b.path));
+                this.images = result;
                 if (!result.length) {
                     showError('该目录下没有图片');
+                    return;
                 }
+                this.pumpBatches();
             } catch (e) {
                 showError(e as string || '扫描失败');
             } finally {
                 this.loading = false;
                 this.$forceUpdate();
+            }
+        },
+
+        pumpBatches() {
+            this.stopBatch();
+            this.visibleCount = Math.min(BATCH_SIZE, this.images.length);
+            this.$forceUpdate();
+            if (this.visibleCount >= this.images.length) { return; }
+
+            this.batchTimer = setTimeout(() => {
+                this.batchTimer = null;
+                if (this.visibleCount >= this.images.length) { return; }
+                this.visibleCount = Math.min(this.visibleCount + BATCH_SIZE, this.images.length);
+                this.$forceUpdate();
+                this.pumpBatches();
+            }, BATCH_INTERVAL) as unknown as number;
+        },
+
+        stopBatch() {
+            if (this.batchTimer !== null) {
+                clearTimeout(this.batchTimer);
+                this.batchTimer = null;
             }
         },
 
@@ -108,9 +206,10 @@ const gallery = defineComponent({
         },
 
         openImage(index: number) {
-            const path = this.images[index];
-            if (!path) { return; }
-            $falcon.navTo('imageView', { path: path.replace('file://', ''), index });
+            const item = this.images[index];
+            if (!item) { return; }
+            // 传原始路径，查看器自己负责归一化，避免二次拼接 file://
+            $falcon.navTo('imageView', { path: item.path, index });
         },
 
         goBack() {

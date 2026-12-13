@@ -16,27 +16,20 @@
 // along with miniapp.  If not, see <https://www.gnu.org/licenses/>.
 
 import { defineComponent } from 'vue';
+import { Player } from 'langningchen';
 import { showError } from '../../components/ToastMessage';
-import { exec, statPath } from '../../utils/nativeShell';
-import { normalizeImageUrl } from '../../utils/imageUtils';
+import { exec, shellQuote } from '../../utils/nativeShell';
+import { resolveMedia, ResolvedMedia } from '../../utils/mediaSource';
+import { getCachedScreenSize, getScreenSize } from '../../utils/device';
 
 export type videoPlayerOptions = {
     path?: string;
 };
 
-// 设备屏幕为 560x170，抽帧直接按屏幕尺寸补齐黑边，避免页面再缩放。
-const SCREEN_WIDTH = 560;
-const SCREEN_HEIGHT = 170;
-// 抽帧帧率：兼顾流畅度与设备解码能力
-const PLAY_FPS = 15;
-// 抽帧只写 /tmp，不碰 /userdisk。
 const CACHE_ROOT = '/tmp/cheymin-player';
 const LEGACY_CACHE = '/userdisk/.cheymin/player';
-const PREBUFFER_FRAMES = 8;
-
-function shellQuote(value: string): string {
-    return `'${value.replace(/'/g, "'\\''")}'`;
-}
+const PLAY_FPS = 24;
+const HIDE_CONTROLS_MS = 4000;
 
 function formatTime(seconds: number): string {
     if (!Number.isFinite(seconds) || seconds < 0) { return '00:00'; }
@@ -49,43 +42,92 @@ function formatTime(seconds: number): string {
     return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
 }
 
+/**
+ * 取画布上下文：不同固件对 createCanvasContext 的参数形态不一致，
+ * 这里按「全局工厂 → ref.getContext」的顺序尝试，全部失败返回 null。
+ */
+function acquireCanvas(ref: any, width: number, height: number): { ctx: any; imageData: any } | null {
+    const globalObject: any = typeof globalThis !== 'undefined' ? globalThis : {};
+    let factory: any = globalObject.createCanvasContext;
+
+    if (typeof factory !== 'function') {
+        try {
+            const weex = globalObject.weex;
+            const mod = weex && typeof weex.requireModule === 'function' ? weex.requireModule('canvas') : null;
+            if (mod && typeof mod.createCanvasContext === 'function') {
+                factory = mod.createCanvasContext.bind(mod);
+            }
+        } catch {
+            factory = null;
+        }
+    }
+
+    let ctx: any = null;
+    if (typeof factory === 'function') {
+        try {
+            const created = factory('2d', ref);
+            ctx = created && typeof created.getContext === 'function' ? created.getContext('2d') : created;
+        } catch {
+            ctx = null;
+        }
+    }
+    if (!ctx && ref && typeof ref.getContext === 'function') {
+        try {
+            ctx = ref.getContext('2d');
+        } catch {
+            ctx = null;
+        }
+    }
+    if (!ctx) { return null; }
+
+    try {
+        if (ctx.fillStyle !== undefined) { ctx.fillStyle = '#000000'; }
+        ctx.fillRect(0, 0, width, height);
+        const imageData = ctx.getImageData(0, 0, width, height);
+        if (!imageData || !imageData.data || !imageData.data.buffer) { return null; }
+        return { ctx, imageData };
+    } catch {
+        return null;
+    }
+}
+
 const videoPlayer = defineComponent({
     data() {
+        const screen = getCachedScreenSize();
         return {
             $page: {} as FalconPage<videoPlayerOptions>,
             path: '',
-            dir: '',
-            pidFile: '',
-            audioPidFile: '',
+            title: '',
+            media: null as ResolvedMedia | null,
 
-            ffmpegReady: false,
-            ffmpegBin: '/usr/bin/ffmpeg',
-            ffplayBin: 'ffplay',
-            audioBackend: '' as '' | 'aplay' | 'ffplay',
-            useSetsid: false,
-            audioReady: false,
-            hasAudio: false,
-            duration: 0,
-            totalFrames: 0,
-            fps: PLAY_FPS,
+            screenWidth: screen.width,
+            screenHeight: screen.height,
+            canvasReady: false,
+            hasFrame: false,
+            message: '正在准备播放...',
+            error: '',
 
             playing: false,
-            buffering: false,
             ended: false,
+            buffering: true,
             controlsVisible: true,
-            frameSrc: '',
-            index: 0,
             position: 0,
-            message: '正在准备播放...',
-            timer: null as any,
-            stallSince: 0,
-            playStartAt: 0,
-            playStartPosition: 0,
+            duration: 0,
 
             seeking: false,
             seekRatio: 0,
             wasPlayingBeforeSeek: false,
             lastSeekTouch: 0,
+
+            player: null as any,
+            context: null as any,
+            imageData: null as any,
+            hasFfmpeg: false,
+            startedAt: 0,
+            lastFrame: -1,
+            tickTimer: null as number | null,
+            hideTimer: null as number | null,
+            tickCount: 0,
         };
     },
 
@@ -107,16 +149,18 @@ const videoPlayer = defineComponent({
         },
 
         hintText(): string {
+            if (this.error) { return ''; }
             if (this.ended) { return '播放结束'; }
-            if (this.buffering) { return '缓冲中...'; }
-            if (this.hasAudio && !this.audioReady) { return '无音频输出（缺少 aplay/ffplay）'; }
-            if (!this.playing) { return '已暂停'; }
+            if (this.buffering && !this.hasFrame) { return '缓冲中...'; }
+            if (!this.playing && this.hasFrame) { return '已暂停'; }
             return '';
         },
 
-        fileName(): string {
-            const parts = this.path.split('/');
-            return parts[parts.length - 1] || this.path;
+        sourceLabel(): string {
+            if (!this.media) { return ''; }
+            if (this.media.source === 'bilibili') { return 'Bilibili'; }
+            if (this.media.source === 'direct') { return '在线'; }
+            return '本地';
         },
     },
 
@@ -126,11 +170,19 @@ const videoPlayer = defineComponent({
         this.path = (options.path || '').trim();
         if (!this.path) {
             showError('缺少视频路径');
+            this.message = '缺少视频路径';
             return;
         }
-        this.dir = `${CACHE_ROOT}/${Date.now()}`;
-        this.pidFile = `${this.dir}/video.pid`;
-        this.audioPidFile = `${this.dir}/audio.pid`;
+
+        getScreenSize().then((size) => {
+            this.screenWidth = size.width;
+            this.screenHeight = size.height;
+        }).catch(() => undefined);
+
+        // 清掉旧版本残留的抽帧缓存
+        exec(`rm -rf ${shellQuote(LEGACY_CACHE)} ${shellQuote(CACHE_ROOT)} 2>/dev/null; true`)
+            .catch(() => undefined);
+
         this.initialize();
     },
 
@@ -141,392 +193,272 @@ const videoPlayer = defineComponent({
     methods: {
         async initialize() {
             try {
-                // 清掉旧版本写在 /userdisk 下的缓存，以及可能残留的临时目录
-                await exec(
-                    `rm -rf ${shellQuote(LEGACY_CACHE)} ${shellQuote(CACHE_ROOT)}; ` +
-                    `mkdir -p ${shellQuote(this.dir)}`
+                this.message = '正在解析地址...';
+                const media = await resolveMedia(this.path);
+                const size = await getScreenSize();
+                this.screenWidth = size.width;
+                this.screenHeight = size.height;
+                this.media = media;
+                this.title = media.title || this.path;
+                this.duration = Math.round((media.durationMs || 0) / 1000);
+
+                if (!this.duration && media.source !== 'bilibili') {
+                    this.duration = await this.probeDuration(media.videoUrl);
+                }
+
+                if (!this.hasFfmpeg) {
+                    this.hasFfmpeg = !!(await this.safeExec('command -v ffmpeg 2>/dev/null')).trim();
+                }
+                if (!this.hasFfmpeg) {
+                    throw new Error('设备未找到 ffmpeg，无法解码视频');
+                }
+
+                // 等一帧，确保 canvas 已经挂载
+                await this.sleep(60);
+                if (!this.setupCanvas()) {
+                    throw new Error('当前固件不支持画布播放（createCanvasContext 不可用）');
+                }
+
+                this.message = '正在启动解码...';
+                if (!this.player) {
+                    this.player = Player;
+                }
+                const ok = this.player.open(
+                    media.videoUrl,
+                    media.audioUrl,
+                    0,
+                    media.durationMs || this.duration * 1000,
+                    PLAY_FPS
                 );
+                if (!ok) {
+                    const detail = this.player.info().error || '解码启动失败';
+                    throw new Error(detail);
+                }
+
+                this.playing = true;
+                this.buffering = true;
+                this.message = '';
+                this.startedAt = Date.now();
+                this.startLoops();
+                this.scheduleHideControls();
             } catch (e) {
-                showError(String(e || '无法创建缓存目录'));
-                return;
+                this.error = String(e || '播放失败');
+                this.message = this.error;
+                this.buffering = false;
+                showError(this.error);
             }
+        },
 
-            const ffmpegPath = await this.safeExec('command -v ffmpeg 2>/dev/null');
-            this.ffmpegBin = ffmpegPath.trim() || '/usr/bin/ffmpeg';
+        setupCanvas(): boolean {
+            const ref = this.$refs.videoCanvas;
+            const canvas = acquireCanvas(ref, this.screenWidth, this.screenHeight);
+            if (!canvas) { return false; }
 
-            const version = await this.safeExec(`${shellQuote(this.ffmpegBin)} -version 2>&1 | head -n 1`);
-            this.ffmpegReady = !!version && /version/i.test(version) && !/not found/i.test(version);
-            if (!this.ffmpegReady) {
-                this.message = '设备未找到 ffmpeg，无法解码视频';
-                showError(this.message);
-                return;
+            this.context = canvas.ctx;
+            this.imageData = canvas.imageData;
+
+            const buffer = canvas.imageData.data.buffer;
+            if (!this.player) {
+                this.player = Player;
             }
-
-            // 音频输出：优先 ALSA 的 aplay，其次 ffplay
-            const aplay = await this.safeExec('command -v aplay 2>/dev/null');
-            if (aplay.trim()) {
-                this.audioBackend = 'aplay';
-            } else {
-                const ffplay = await this.safeExec('command -v ffplay 2>/dev/null');
-                if (ffplay.trim()) {
-                    this.audioBackend = 'ffplay';
-                    this.ffplayBin = ffplay.trim();
+            let attached = false;
+            try {
+                attached = this.player.attach(buffer, this.screenWidth, this.screenHeight);
+            } catch {
+                attached = false;
+            }
+            if (!attached) {
+                // 上次异常退出可能还占着旧缓冲，先停掉再试一次
+                try {
+                    this.player.control('stop');
+                    attached = this.player.attach(buffer, this.screenWidth, this.screenHeight);
+                } catch {
+                    attached = false;
                 }
             }
-            this.audioReady = !!this.audioBackend;
+            if (!attached) { return false; }
+            // 复用同一个实例：attach 之后必须由同一个 Player 调 open
+            this.canvasReady = true;
+            return true;
+        },
 
-            const setsid = await this.safeExec('command -v setsid 2>/dev/null');
-            this.useSetsid = !!setsid.trim();
-
-            const ok = await this.probeMedia();
-            if (!ok) { return; }
-            await this.start(0, false);
+        async probeDuration(path: string): Promise<number> {
+            if (/^https?:\/\//i.test(path)) { return 0; }
+            const output = await this.safeExec(
+                `ffmpeg -hide_banner -i ${shellQuote(path)} 2>&1 | head -n 40`
+            );
+            const match = /Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(output);
+            if (!match) { return 0; }
+            return Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]);
         },
 
         async safeExec(command: string): Promise<string> {
             try {
                 return await exec(command);
-            } catch (e) {
+            } catch {
                 return '';
             }
-        },
-
-        async probeMedia(): Promise<boolean> {
-            const cmd = `${shellQuote(this.ffmpegBin)} -hide_banner -i ${shellQuote(this.path)} 2>&1 | head -n 80`;
-            const text = await this.safeExec(cmd);
-
-            const durationMatch = /Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(text);
-            if (durationMatch) {
-                this.duration =
-                    Number(durationMatch[1]) * 3600 +
-                    Number(durationMatch[2]) * 60 +
-                    Number(durationMatch[3]);
-            }
-            this.hasAudio = /Stream #\S+.*: Audio:/.test(text);
-
-            if (!/Stream #/.test(text) && !this.duration) {
-                const line = text.split('\n').find((item) => item.trim()) || '无法解析视频';
-                this.message = line.trim();
-                showError(this.message);
-                return false;
-            }
-
-            if (this.duration > 0) {
-                this.totalFrames = Math.floor(this.duration * this.fps);
-            }
-            this.message = '';
-            return true;
-        },
-
-        async diagnose(fromSeconds: number): Promise<string> {
-            const input = this.buildInputArgs(fromSeconds);
-            const args = [
-                shellQuote(this.ffmpegBin), '-hide_banner', '-loglevel', 'error', '-nostdin',
-                ...input,
-                '-frames:v', '1', '-y', shellQuote(`${this.dir}/diagnose.jpg`),
-            ].join(' ');
-            const out = await this.safeExec(`( ${args} ) 2>&1 | head -n 2`);
-            const detail = (out || '').trim();
-            return detail ? `无法播放：${detail}` : '无法播放：取帧超时（请检查文件是否存在）';
-        },
-
-        framePath(index: number): string {
-            return `${this.dir}/f_${String(index).padStart(5, '0')}.jpg`;
-        },
-
-        async start(fromSeconds: number, clearFrames: boolean, autoplay = true) {
-            this.stopClock();
-            await this.killAll();
-
-            if (clearFrames) {
-                await this.safeExec(`rm -f ${shellQuote(this.dir)}/*.jpg`);
-                this.frameSrc = '';
-            }
-
-            const position = Math.max(0, fromSeconds);
-            this.position = position;
-            this.index = Math.floor(position * this.fps);
-            this.ended = false;
-            this.buffering = true;
-            this.playing = autoplay;
-            this.stallSince = 0;
-
-            await this.spawnVideo(this.index, position);
-
-            const first = await this.waitForFrame(this.index, 10000);
-            if (!first) {
-                this.buffering = false;
-                this.playing = false;
-                this.message = await this.diagnose(position);
-                showError(this.message);
-                await this.killAll();
-                return;
-            }
-
-            this.frameSrc = normalizeImageUrl(this.framePath(this.index));
-            this.buffering = false;
-            this.message = '';
-
-            if (!autoplay) {
-                // 暂停状态下拖动进度：只取一帧作为预览，然后停掉后台解码
-                this.playing = false;
-                await this.killAll();
-                return;
-            }
-
-            // 预缓冲：先让 ffmpeg 多产出几帧，避免起播后每帧都等解码。
-            const preTarget = this.totalFrames > 0
-                ? Math.min(this.index + PREBUFFER_FRAMES, this.totalFrames - 1)
-                : this.index + PREBUFFER_FRAMES;
-            await this.waitForFrame(preTarget, 1200);
-
-            // 首帧已上屏再起音频，让声音和画面从同一个位置开始
-            if (this.hasAudio && this.audioReady) {
-                await this.spawnAudio(position);
-            }
-
-            // 以真实时间为主时钟，帧率波动时按目标帧号追赶，避免累计延迟。
-            this.playStartAt = Date.now();
-            this.playStartPosition = position;
-            this.scheduleTick();
-        },
-
-        /**
-         * 后台起一个独立进程组执行脚本，退出时整组回收，避免残留 ffmpeg 占 CPU。
-         */
-        spawnDetached(pidFile: string, script: string) {
-            const quoted = shellQuote(script);
-            const launch = this.useSetsid
-                ? `setsid sh -c ${quoted} >/dev/null 2>&1 &`
-                : `sh -c ${quoted} >/dev/null 2>&1 &`;
-            return exec(`( ${launch} echo $! > ${shellQuote(pidFile)} )`);
-        },
-
-        spawnVideo(startIndex: number, fromSeconds: number) {
-            const filter =
-                `fps=${this.fps},` +
-                `scale=${SCREEN_WIDTH}:${SCREEN_HEIGHT}:force_original_aspect_ratio=decrease,` +
-                `pad=${SCREEN_WIDTH}:${SCREEN_HEIGHT}:(ow-iw)/2:(oh-ih)/2:color=black`;
-            const input = this.buildInputArgs(fromSeconds);
-            const args = [
-                shellQuote(this.ffmpegBin), '-hide_banner', '-loglevel', 'error', '-nostdin', '-re',
-                ...input,
-                '-an', '-sn', '-dn',
-                '-vf', shellQuote(filter),
-                '-q:v', '4',
-                '-start_number', String(startIndex),
-                '-y',
-                shellQuote(`${this.dir}/f_%05d.jpg`),
-            ].join(' ');
-            return this.spawnDetached(this.pidFile, args);
-        },
-
-        spawnAudio(fromSeconds: number) {
-            if (this.audioBackend === 'aplay') {
-                const input = this.buildInputArgs(fromSeconds);
-                const ff = [
-                    shellQuote(this.ffmpegBin), '-hide_banner', '-loglevel', 'error', '-nostdin', '-re',
-                    ...input,
-                    '-vn', '-ac', '2', '-ar', '48000', '-f', 's16le', '-',
-                ].join(' ');
-                // ffmpeg 解出 PCM 直接管道给 aplay，边解边放，不用等整段转换完
-                // 采样率对齐固件音频 HAL 的 48k，避免 aplay 因采样率不匹配静音
-                return this.spawnDetached(
-                    this.audioPidFile,
-                    `${ff} 2>/dev/null | aplay -q -f S16_LE -c 2 -r 48000 >/dev/null 2>&1`
-                );
-            }
-
-            if (this.audioBackend === 'ffplay') {
-                const args = [
-                    shellQuote(this.ffplayBin), '-nodisp', '-autoexit', '-loglevel', 'quiet',
-                    ...(fromSeconds > 0 ? ['-ss', fromSeconds.toFixed(3)] : []),
-                    '-i', shellQuote(this.path),
-                ].join(' ');
-                return this.spawnDetached(this.audioPidFile, args);
-            }
-
-            return Promise.resolve('');
-        },
-
-        buildInputArgs(fromSeconds: number): string[] {
-            const args: string[] = [];
-            if (fromSeconds > 0) {
-                args.push('-ss', fromSeconds.toFixed(3));
-            }
-            if (/^https?:\/\//i.test(this.path)) {
-                args.push(
-                    '-user_agent', shellQuote('Mozilla/5.0 (X11; Linux armv7l) AppleWebKit/537.36'),
-                    '-referer', shellQuote('https://www.bilibili.com/')
-                );
-            }
-            args.push('-i', shellQuote(this.path));
-            return args;
-        },
-
-        async waitForFrame(index: number, timeout: number): Promise<boolean> {
-            const startAt = Date.now();
-            while (Date.now() - startAt < timeout) {
-                const entry = await statPath(this.framePath(index));
-                if (entry) { return true; }
-                await this.sleep(120);
-            }
-            return false;
         },
 
         sleep(ms: number): Promise<void> {
             return new Promise((resolve) => setTimeout(resolve, ms));
         },
 
-        scheduleTick() {
-            const interval = Math.max(40, Math.round(1000 / this.fps));
-            this.timer = setTimeout(() => this.tick(), interval);
+        startLoops() {
+            this.stopLoops();
+            this.tickTimer = setInterval(() => this.tick(), 20) as unknown as number;
         },
 
-        async tick() {
-            if (!this.playing) { return; }
+        stopLoops() {
+            if (this.tickTimer !== null) {
+                clearInterval(this.tickTimer);
+                this.tickTimer = null;
+            }
+        },
 
-            if (this.totalFrames > 0 && this.index >= this.totalFrames - 1) {
+        tick() {
+            if (!this.player) { return; }
+
+            // 首帧迟迟不来，说明取流或解码失败，不要一直停在“缓冲中”
+            if (!this.hasFrame && !this.error && this.startedAt
+                && Date.now() - this.startedAt > 15000) {
+                this.error = '解码超时：请检查网络、链接是否需要登录，或换一个清晰度';
+                this.buffering = false;
                 this.playing = false;
-                this.ended = true;
-                this.buffering = false;
-                await this.killAll();
+                showError(this.error);
                 return;
             }
 
-            const elapsed = (Date.now() - this.playStartAt) / 1000;
-            const target = Math.floor((this.playStartPosition + elapsed) * this.fps);
-            if (target <= this.index) {
-                this.scheduleTick();
-                return;
+            // 帧序号变化才上屏，避免无意义的整屏拷贝
+            const seq = this.player.frameSeq();
+            if (seq !== this.lastFrame) {
+                this.lastFrame = seq;
+                try {
+                    this.context.putImageData(this.imageData, 0, 0);
+                    this.hasFrame = true;
+                    this.buffering = false;
+                } catch {
+                    // 单帧异常不打断播放
+                }
             }
 
-            const entry = await statPath(this.framePath(target));
-            if (!this.playing) { return; }
-
-            if (entry) {
-                this.index = target;
-                this.position = target / this.fps;
-                this.frameSrc = normalizeImageUrl(this.framePath(target));
-                this.buffering = false;
-                this.stallSince = 0;
-                this.scheduleTick();
-                return;
-            }
-
-            // 帧还没生产出来：保持当前画面，进入缓冲状态
-            this.buffering = true;
-            if (!this.stallSince) {
-                this.stallSince = Date.now();
-            } else if (Date.now() - this.stallSince > 8000) {
-                // 无法拿到时长时，用长时间无新帧判定播放结束
-                this.playing = false;
-                this.ended = true;
-                this.buffering = false;
-                this.stallSince = 0;
-                await this.killAll();
-                return;
-            }
-            this.timer = setTimeout(() => this.tick(), 70);
-        },
-
-        stopClock() {
-            if (this.timer != null) {
-                clearTimeout(this.timer);
-                this.timer = null;
+            this.tickCount += 1;
+            if (this.tickCount % 12 === 0) {
+                const info = this.player.info();
+                this.position = Math.max(0, (info.position || 0) / 1000);
+                if (info.duration) { this.duration = info.duration / 1000; }
+                if (info.eof && !this.ended) {
+                    this.ended = true;
+                    this.playing = false;
+                    this.showControls();
+                }
+                if (info.error) {
+                    this.error = info.error;
+                }
             }
         },
 
-        async killAll() {
-            await this.killPid(this.pidFile);
-            await this.killPid(this.audioPidFile);
-            // 兜底：清掉可能残留的解码进程（模式里带 []，避免 pkill 匹配到自己）
-            await this.safeExec(
-                'pkill -f "cheymin[-]player/" 2>/dev/null; ' +
-                'pkill -f "[.]cheymin/player/" 2>/dev/null; true'
-            );
+        startMsValue(): number {
+            return 0;
         },
 
-        async killPid(pidFile: string) {
-            if (!pidFile) { return; }
-            const file = shellQuote(pidFile);
-            await this.safeExec(
-                `if [ -f ${file} ]; then P=$(cat ${file}); ` +
-                `kill -TERM -$P 2>/dev/null || kill -TERM $P 2>/dev/null; ` +
-                `rm -f ${file}; fi`
-            );
-        },
-
-        async shutdown() {
-            this.playing = false;
-            this.stopClock();
-            await this.killAll();
-            await this.safeExec(`rm -rf ${shellQuote(CACHE_ROOT)}`);
-        },
-
-        togglePlay() {
-            if (this.ended) {
-                this.start(0, true);
-                return;
+        scheduleHideControls() {
+            if (this.hideTimer !== null) {
+                clearTimeout(this.hideTimer);
             }
-            if (this.playing) {
-                this.pause();
-            } else {
-                this.resume();
-            }
+            this.hideTimer = setTimeout(() => {
+                this.hideTimer = null;
+                if (this.playing) {
+                    this.controlsVisible = false;
+                    this.$forceUpdate();
+                }
+            }, HIDE_CONTROLS_MS) as unknown as number;
         },
 
-        pause() {
-            this.playing = false;
-            this.stopClock();
-            this.killAll();
+        showControls() {
+            this.controlsVisible = true;
+            this.scheduleHideControls();
             this.$forceUpdate();
         },
 
-        resume() {
-            this.start(this.position, false);
+        toggleControls() {
+            if (this.controlsVisible) {
+                this.controlsVisible = false;
+                if (this.hideTimer !== null) {
+                    clearTimeout(this.hideTimer);
+                    this.hideTimer = null;
+                }
+            } else {
+                this.showControls();
+            }
+            this.$forceUpdate();
+        },
+
+        togglePlay() {
+            if (!this.player) { return; }
+            if (this.ended) {
+                this.player.control('seek', 0);
+                this.ended = false;
+                this.playing = true;
+                this.position = 0;
+                this.lastFrame = -1;
+                this.showControls();
+                return;
+            }
+            if (this.playing) {
+                this.player.control('pause');
+                this.playing = false;
+            } else {
+                this.player.control('resume');
+                this.playing = true;
+            }
+            this.showControls();
         },
 
         seekBy(delta: number) {
-            let target = this.position + delta;
-            if (target < 0) { target = 0; }
-            if (this.duration > 0 && target > this.duration - 0.5) {
-                target = Math.max(0, this.duration - 0.5);
-            }
+            const target = Math.max(0, Math.min(Math.max(0, this.duration - 0.3), this.position + delta));
             this.seekTo(target);
         },
 
         seekTo(seconds: number) {
-            const wasPlaying = this.playing;
-            this.start(seconds, true, wasPlaying);
+            if (!this.player || this.duration <= 0) { return; }
+            const target = Math.max(0, Math.min(this.duration - 0.2, seconds));
+            this.player.control('seek', Math.round(target * 1000));
+            this.position = target;
+            this.ended = false;
+            this.playing = true;
+            this.hasFrame = false;
+            this.buffering = true;
+            this.lastFrame = -1;
+            this.showControls();
         },
 
         seekPointRatio(event: any): number {
             const list = (event && (event.touches || event.changedTouches)) || [];
             const item = list[0] || (event && event.detail) || {};
             const x = item.clientX !== undefined ? item.clientX : (item.pageX !== undefined ? item.pageX : item.screenX);
-            // 进度条左右各留 8px
-            const ratio = ((Number(x) || 0) - 8) / (SCREEN_WIDTH - 16);
+            const ratio = ((Number(x) || 0) - 8) / Math.max(1, this.screenWidth - 16);
             return Math.max(0, Math.min(1, ratio));
         },
 
         beginSeek(event: any) {
-            if (this.duration <= 0) { return; }
+            if (!this.player || this.duration <= 0) { return; }
             this.lastSeekTouch = Date.now();
             this.seeking = true;
             this.seekRatio = this.seekPointRatio(event);
             this.wasPlayingBeforeSeek = this.playing;
             if (this.playing) {
+                this.player.control('pause');
                 this.playing = false;
-                this.stopClock();
-                this.killAll();
             }
+            this.showControls();
         },
 
         updateSeek(event: any) {
             if (!this.seeking) { return; }
             this.lastSeekTouch = Date.now();
             this.seekRatio = this.seekPointRatio(event);
+            this.$forceUpdate();
         },
 
         endSeek(event: any) {
@@ -534,25 +466,39 @@ const videoPlayer = defineComponent({
             this.lastSeekTouch = Date.now();
             this.seekRatio = this.seekPointRatio(event);
             this.seeking = false;
-            const target = Math.max(0, Math.min(this.duration - 0.2, this.seekRatio * this.duration));
-            this.start(target, true, this.wasPlayingBeforeSeek);
+            this.seekTo(this.seekRatio * this.duration);
         },
 
         seekTap(event: any) {
             if (Date.now() - this.lastSeekTouch < 600) { return; }
             if (this.duration <= 0) { return; }
-            const ratio = this.seekPointRatio(event);
-            this.start(Math.max(0, Math.min(this.duration - 0.2, ratio * this.duration)), true, true);
+            this.seekTo(this.seekPointRatio(event) * this.duration);
         },
 
-        toggleFullscreen() {
-            this.controlsVisible = !this.controlsVisible;
-            this.$forceUpdate();
+        retry() {
+            this.shutdown();
+            this.error = '';
+            this.hasFrame = false;
+            this.lastFrame = -1;
+            this.initialize();
         },
 
-        toggleControls() {
-            this.controlsVisible = !this.controlsVisible;
-            this.$forceUpdate();
+        shutdown() {
+            this.stopLoops();
+            if (this.hideTimer !== null) {
+                clearTimeout(this.hideTimer);
+                this.hideTimer = null;
+            }
+            if (this.player) {
+                try {
+                    this.player.control('stop');
+                    this.player.detach();
+                } catch {
+                    // 释放失败不影响页面关闭
+                }
+                this.player = null;
+            }
+            this.playing = false;
         },
 
         goBack() {

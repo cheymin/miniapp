@@ -22,17 +22,23 @@
         <div class="container gallery">
             <div class="gallery-head">
                 <text class="gallery-back" @click="goBack">返回</text>
-                <text class="gallery-path" @click="editPath">{{ root }}</text>
-                <text class="gallery-count">{{ loading ? '扫描中…' : images.length + ' 张' }}</text>
+                <div class="gallery-path" @click="editPath">
+                    <text class="gallery-path-text">{{ root }}</text>
+                </div>
+                <text class="gallery-count">{{ progressText }}</text>
                 <text class="gallery-refresh" @click="scan">刷新</text>
             </div>
 
             <scroller class="gallery-scroll" scroll-direction="vertical" :show-scrollbar="true">
                 <div class="gallery-grid">
-                    <div v-for="(item, index) in images" :key="item" class="gallery-cell" @click="openImage(index)">
-                        <image class="gallery-thumb" :src="item" :width="102" :height="62" resize="cover" />
-                        <text class="gallery-name">{{ shortName(item) }}</text>
+                    <div v-for="(item, index) in visibleImages" :key="item.path" class="gallery-cell"
+                        :style="cellStyle" @click="openImage(index)">
+                        <image class="gallery-thumb" :src="item.url" :style="thumbStyle" resize="cover" />
+                        <text class="gallery-name" :style="nameStyle">{{ shortName(item.name) }}</text>
                     </div>
+                </div>
+                <div v-if="images.length && visibleCount < images.length" class="gallery-more">
+                    <text class="gallery-more-text">正在加载 {{ visibleCount }} / {{ images.length }}</text>
                 </div>
                 <text v-if="!loading && !images.length" class="gallery-empty">没有找到图片，点击路径换一个目录</text>
             </scroller>

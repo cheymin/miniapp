@@ -20,11 +20,10 @@ import { showError, showSuccess } from '../../components/ToastMessage';
 import { loadPassword, savePassword } from '../../utils/password';
 import { openSystemInput } from '../../utils/systemInput';
 import { exec } from '../../utils/nativeShell';
-import { clearLearnedWords, getLearnedWordCount, loadUserWords } from '../../utils/pinyin/engine';
 
 export type appSettingsOptions = {};
 
-const APP_VERSION = '2.4.4';
+const APP_VERSION = '3.0.0';
 const LEGACY_CACHE = '/userdisk/.cheymin/player';
 const TEMP_CACHE = '/tmp/cheymin-player';
 
@@ -34,23 +33,16 @@ const appSettings = defineComponent({
             $page: {} as FalconPage<appSettingsOptions>,
             hasPassword: false,
             version: APP_VERSION,
-            learnedCount: 0,
         };
     },
 
     mounted() {
         this.refreshPasswordState();
-        this.refreshKeyboardState();
     },
 
     methods: {
         async refreshPasswordState() {
             this.hasPassword = !!(await loadPassword());
-        },
-
-        async refreshKeyboardState() {
-            await loadUserWords();
-            this.learnedCount = getLearnedWordCount();
         },
 
         editPassword() {
@@ -77,15 +69,6 @@ const appSettings = defineComponent({
                 showSuccess('密码已清除');
             }).catch((e) => {
                 showError(`清除密码失败: ${e}`);
-            });
-        },
-
-        clearKeyboard() {
-            clearLearnedWords().then(() => {
-                this.learnedCount = 0;
-                showSuccess('输入学习已清除');
-            }).catch((e) => {
-                showError(`清除失败: ${e}`);
             });
         },
 

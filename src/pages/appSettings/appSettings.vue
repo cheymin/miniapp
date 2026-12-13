@@ -43,20 +43,6 @@
             </div>
 
             <div class="group">
-                <text class="group-title">键盘</text>
-                <div class="card">
-                    <div class="row" @click="clearKeyboard">
-                        <div class="row-icon icon-key"><text class="row-icon-text">键</text></div>
-                        <div class="row-main">
-                            <text class="row-title">清除输入学习</text>
-                            <text class="row-desc">已记录 {{ learnedCount }} 个词，清除后候选恢复默认</text>
-                        </div>
-                        <text class="row-action">清除</text>
-                    </div>
-                </div>
-            </div>
-
-            <div class="group">
                 <text class="group-title">AI 助手</text>
                 <div class="card">
                     <div class="row" @click="openAiSettings">

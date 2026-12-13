@@ -1,6 +1,7 @@
 <template>
     <div>
-        <div class="container home" @touchstart="onTouchStart" @touchmove="onTouchMove" @touchend="onTouchEnd">
+        <div class="container home" @touchstart="onTouchStart" @touchmove="onTouchMove" @touchend="onTouchEnd"
+            @touchcancel="onTouchEnd">
             <div v-if="checking" class="center-box">
                 <text class="hint">正在启动...</text>
             </div>
@@ -14,21 +15,25 @@
             </div>
 
             <div v-else class="pager">
-                <div v-if="page === 0" :class="'page page-clock ' + animClass">
+                <div class="glow glow-a"></div>
+                <div class="glow glow-b"></div>
+
+                <div :class="pageClass + ' page page-clock'" :style="clockStyle">
                     <text class="clock-time">{{ clockTime }}</text>
                     <text class="clock-date">{{ clockDate }}</text>
                     <text class="clock-brand">Cheymin Pen</text>
-                    <text class="swipe-hint">↑ 上滑查看应用</text>
+                    <text class="swipe-hint" :style="{ opacity: String(1 - swipeProgress) }">↑ 上滑查看应用</text>
                 </div>
 
-                <div v-else :class="'page page-apps ' + animClass">
+                <div :class="pageClass + ' page page-apps'" :style="appsStyle">
                     <div class="apps-head">
                         <text class="apps-title">应用</text>
                         <text class="apps-time">{{ clockTime }}</text>
                         <text class="apps-back" @click="goPage(0)">下滑返回</text>
                     </div>
                     <div class="apps-grid">
-                        <div v-for="app in apps" :key="app.key" class="app-item" @click="openApp(app.key)">
+                        <div v-for="(app, index) in apps" :key="appsKey + ':' + app.key" class="app-item"
+                            :style="{ animationDelay: (index * 26) + 'ms' }" @click="openApp(app.key)">
                             <div :class="'app-icon ' + app.theme">
                                 <text v-if="app.glyph" class="app-glyph">{{ app.glyph }}</text>
                                 <image v-else class="app-img" :src="app.icon" :width="20" :height="20" />
@@ -36,15 +41,11 @@
                             <text class="app-name">{{ app.name }}</text>
                         </div>
                     </div>
-                    <div class="dots">
-                        <text class="dot" @click="goPage(0)"></text>
-                        <text class="dot dot-active"></text>
-                    </div>
                 </div>
 
-                <div v-if="page === 0" class="dots dots-clock">
-                    <text class="dot dot-active"></text>
-                    <text class="dot" @click="goPage(1)"></text>
+                <div class="dots dots-clock" :style="{ opacity: String(1 - swipeProgress) }">
+                    <text :class="page === 0 ? 'dot dot-active' : 'dot'" @click="goPage(0)"></text>
+                    <text :class="page === 1 ? 'dot dot-active' : 'dot'" @click="goPage(1)"></text>
                 </div>
             </div>
         </div>

@@ -19,6 +19,7 @@ import { defineComponent } from 'vue';
 import { showError } from '../../components/ToastMessage';
 import { list, statPath, parentPath, baseName } from '../../utils/nativeShell';
 import { normalizeImageUrl } from '../../utils/imageUtils';
+import { getCachedScreenSize, getScreenSize } from '../../utils/device';
 
 export type imageViewOptions = {
     path?: string;
@@ -26,11 +27,12 @@ export type imageViewOptions = {
 };
 
 const IMAGE_PATTERN = /\.(jpe?g|png|webp|bmp|gif)$/i;
-const STAGE_WIDTH = 518;
-const STAGE_HEIGHT = 168;
+const MAX_IMAGES = 500;
 const MAX_SCALE = 4;
 const MIN_SCALE = 1;
 const SCALE_STEP = 0.5;
+const SWIPE_THRESHOLD = 36;
+const CONTROLS_WIDTH = 46;
 
 const imageView = defineComponent({
     data() {
@@ -41,15 +43,24 @@ const imageView = defineComponent({
             index: 0,
             scanning: false,
 
+            screenWidth: getCachedScreenSize().width,
+            screenHeight: getCachedScreenSize().height,
+
             scale: 1,
             offsetX: 0,
             offsetY: 0,
+            imageLoaded: false,
+            imageError: false,
+            spinner: false,
+            spinnerTimer: null as number | null,
 
             dragging: false,
             dragStartX: 0,
             dragStartY: 0,
             dragOriginX: 0,
             dragOriginY: 0,
+            dragDeltaX: 0,
+            dragDeltaY: 0,
         };
     },
 
@@ -60,24 +71,35 @@ const imageView = defineComponent({
         currentUrl(): string {
             return this.current ? normalizeImageUrl(this.current) : '';
         },
+        prevUrl(): string {
+            const path = this.images[this.index - 1];
+            return path ? normalizeImageUrl(path) : '';
+        },
+        nextUrl(): string {
+            const path = this.images[this.index + 1];
+            return path ? normalizeImageUrl(path) : '';
+        },
         currentName(): string {
             return this.current ? baseName(this.current) : '';
         },
         zoomPercent(): number {
             return Math.round(this.scale * 100);
         },
-        boxWidth(): number {
-            return Math.round(STAGE_WIDTH * this.scale);
+        stageWidth(): number {
+            return Math.max(120, this.screenWidth - CONTROLS_WIDTH);
         },
-        boxHeight(): number {
-            return Math.round(STAGE_HEIGHT * this.scale);
+        stageHeight(): number {
+            return this.screenHeight;
         },
+
+        // 关键修复：不用 position:absolute + 负偏移，改为正常流里的
+        // 明确宽高 + transform。Falcon 的 <image> 只设属性、没有样式宽高时
+        // 在部分固件上会退化成 0x0，看起来就是“图片不显示”。
         imageStyle(): any {
-            const baseX = -(this.boxWidth - STAGE_WIDTH) / 2;
-            const baseY = -(this.boxHeight - STAGE_HEIGHT) / 2;
             return {
-                left: `${Math.round(baseX + this.offsetX)}px`,
-                top: `${Math.round(baseY + this.offsetY)}px`,
+                width: `${this.stageWidth}px`,
+                height: `${this.stageHeight}px`,
+                transform: `translate(${Math.round(this.offsetX)}px, ${Math.round(this.offsetY)}px) scale(${this.scale})`,
             };
         },
     },
@@ -86,25 +108,60 @@ const imageView = defineComponent({
         const page = this.$page as any;
         const options = (page.loadOptions || page.options || {}) as imageViewOptions;
         this.path = (options.path || '/userdisk').trim() || '/userdisk';
+        getScreenSize().then((size) => {
+            this.screenWidth = size.width;
+            this.screenHeight = size.height;
+        }).catch(() => undefined);
         this.scan(options.index || 0);
+    },
+
+    unmounted() {
+        if (this.spinnerTimer !== null) {
+            clearTimeout(this.spinnerTimer);
+            this.spinnerTimer = null;
+        }
     },
 
     methods: {
         maxOffsetX(): number {
-            return Math.max(0, (this.boxWidth - STAGE_WIDTH) / 2);
+            return Math.max(0, (this.stageWidth * (this.scale - 1)) / 2);
         },
         maxOffsetY(): number {
-            return Math.max(0, (this.boxHeight - STAGE_HEIGHT) / 2);
+            return Math.max(0, (this.stageHeight * (this.scale - 1)) / 2);
         },
 
         resetView() {
             this.scale = 1;
             this.offsetX = 0;
             this.offsetY = 0;
+            this.dragDeltaX = 0;
+            this.dragDeltaY = 0;
+        },
+
+        resetImageState() {
+            this.imageLoaded = false;
+            this.imageError = false;
+            this.resetView();
+            this.startSpinnerWatch();
+            this.$forceUpdate();
+        },
+
+        // 个别固件不会派发 image 的 load 事件，用定时器兜底隐藏“加载中”
+        startSpinnerWatch() {
+            if (this.spinnerTimer !== null) {
+                clearTimeout(this.spinnerTimer);
+                this.spinnerTimer = null;
+            }
+            this.spinner = true;
+            this.spinnerTimer = setTimeout(() => {
+                this.spinnerTimer = null;
+                this.spinner = false;
+                this.$forceUpdate();
+            }, 900) as unknown as number;
         },
 
         async collectImages(dir: string, depth: number, result: string[]) {
-            if (depth < 0 || result.length >= 2000) { return; }
+            if (depth < 0 || result.length >= MAX_IMAGES) { return; }
             let entries;
             try {
                 entries = await list(dir);
@@ -112,7 +169,7 @@ const imageView = defineComponent({
                 return;
             }
             for (const entry of entries) {
-                if (result.length >= 2000) { return; }
+                if (result.length >= MAX_IMAGES) { return; }
                 if (entry.dir) {
                     if (entry.name.charAt(0) === '.') { continue; }
                     await this.collectImages(entry.path, depth - 1, result);
@@ -132,8 +189,7 @@ const imageView = defineComponent({
             this.scanning = true;
             this.images = [];
             this.index = 0;
-            this.resetView();
-            this.$forceUpdate();
+            this.resetImageState();
 
             try {
                 const info = await statPath(path);
@@ -142,33 +198,28 @@ const imageView = defineComponent({
                     return;
                 }
 
-                let files: string[] = [];
+                const files: string[] = [];
                 if (info.dir) {
                     await this.collectImages(path, 2, files);
                     files.sort();
+                    if (!files.length) {
+                        showError('该目录下没有找到图片');
+                        return;
+                    }
+                    this.images = files;
+                    this.index = Math.min(Math.max(initialIndex, 0), files.length - 1);
                 } else if (IMAGE_PATTERN.test(info.name)) {
-                    this.collectImages(parentPath(path), 0, files).then(() => {
-                        files.sort();
-                        const found = files.indexOf(path);
-                        this.images = files;
-                        this.index = found >= 0 ? found : 0;
-                        this.resetView();
-                        this.$forceUpdate();
-                    });
-                    return;
+                    await this.collectImages(parentPath(path), 0, files);
+                    files.sort();
+                    this.images = files;
+                    const found = files.indexOf(path);
+                    this.index = found >= 0 ? found : 0;
                 } else {
                     showError('该文件不是图片');
                     return;
                 }
 
-                if (!files.length) {
-                    showError('该目录下没有找到图片');
-                    return;
-                }
-
-                this.images = files;
-                this.index = Math.min(Math.max(initialIndex, 0), files.length - 1);
-                this.resetView();
+                this.resetImageState();
             } catch (e) {
                 showError(e as string || '扫描失败');
             } finally {
@@ -177,20 +228,34 @@ const imageView = defineComponent({
             }
         },
 
-        prev() {
-            if (this.index > 0) {
-                this.index -= 1;
-                this.resetView();
-                this.$forceUpdate();
+        onImageLoad() {
+            this.imageLoaded = true;
+            this.imageError = false;
+            this.spinner = false;
+            if (this.spinnerTimer !== null) {
+                clearTimeout(this.spinnerTimer);
+                this.spinnerTimer = null;
             }
+            this.$forceUpdate();
+        },
+
+        onImageError() {
+            this.imageError = true;
+            this.imageLoaded = false;
+            this.spinner = false;
+            this.$forceUpdate();
+        },
+
+        prev() {
+            if (this.index <= 0) { return; }
+            this.index -= 1;
+            this.resetImageState();
         },
 
         next() {
-            if (this.index < this.images.length - 1) {
-                this.index += 1;
-                this.resetView();
-                this.$forceUpdate();
-            }
+            if (this.index >= this.images.length - 1) { return; }
+            this.index += 1;
+            this.resetImageState();
         },
 
         zoomIn() {
@@ -204,6 +269,11 @@ const imageView = defineComponent({
             if (this.scale <= MIN_SCALE) { return; }
             this.scale = Math.max(MIN_SCALE, this.scale - SCALE_STEP);
             this.clampOffsets();
+            this.$forceUpdate();
+        },
+
+        resetZoom() {
+            this.resetView();
             this.$forceUpdate();
         },
 
@@ -223,26 +293,49 @@ const imageView = defineComponent({
         },
 
         onTouchStart(event: any) {
-            if (!this.current) { return; }
-            const start = this.point(event);
+            const point = this.point(event);
             this.dragging = true;
-            this.dragStartX = start.x;
-            this.dragStartY = start.y;
+            this.dragStartX = point.x;
+            this.dragStartY = point.y;
             this.dragOriginX = this.offsetX;
             this.dragOriginY = this.offsetY;
+            this.dragDeltaX = 0;
+            this.dragDeltaY = 0;
         },
 
         onTouchMove(event: any) {
             if (!this.dragging) { return; }
-            const now = this.point(event);
-            this.offsetX = this.dragOriginX + (now.x - this.dragStartX);
-            this.offsetY = this.dragOriginY + (now.y - this.dragStartY);
-            this.clampOffsets();
+            const point = this.point(event);
+            this.dragDeltaX = point.x - this.dragStartX;
+            this.dragDeltaY = point.y - this.dragStartY;
+
+            if (this.scale > 1) {
+                const maxX = this.maxOffsetX();
+                const maxY = this.maxOffsetY();
+                this.offsetX = Math.min(maxX, Math.max(-maxX, this.dragOriginX + this.dragDeltaX));
+                this.offsetY = Math.min(maxY, Math.max(-maxY, this.dragOriginY + this.dragDeltaY));
+            }
             this.$forceUpdate();
         },
 
-        onTouchEnd() {
+        onTouchEnd(event: any) {
+            if (!this.dragging) { return; }
             this.dragging = false;
+
+            const point = this.point(event);
+            const deltaX = point.x ? point.x - this.dragStartX : this.dragDeltaX;
+
+            // 未放大时左右滑动切图；放大后只做平移
+            if (this.scale <= 1.01) {
+                if (deltaX <= -SWIPE_THRESHOLD) {
+                    this.next();
+                } else if (deltaX >= SWIPE_THRESHOLD) {
+                    this.prev();
+                }
+                this.offsetX = 0;
+                this.offsetY = 0;
+            }
+            this.$forceUpdate();
         },
 
         goBack() {

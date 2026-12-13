@@ -63,3 +63,31 @@ export declare class Shell {
     static writeText(path: string, content: string): Promise<boolean>;
     static exists(path: string): Promise<boolean>;
 }
+
+export interface PlayerInfo {
+    position: number;
+    duration: number;
+    playing: boolean;
+    paused: boolean;
+    eof: boolean;
+    frames: number;
+    width: number;
+    height: number;
+    error: string;
+}
+
+/**
+ * 原生播放内核（ffmpeg 软解 → 画布帧缓冲）。
+ * 与笔上哔哩一样，JS 侧只需要 putImageData。
+ * 注意：模块导出的是单例对象（和 Video/Audio 一样），不要再 new。
+ */
+export interface PlayerBridge {
+    attach(buffer: ArrayBuffer, width: number, height: number): boolean;
+    open(videoUrl: string, audioUrl: string, startMs: number, durationMs: number, fps: number): boolean;
+    control(action: 'play' | 'pause' | 'resume' | 'seek' | 'stop', value?: number): boolean;
+    info(): PlayerInfo;
+    frameSeq(): number;
+    detach(): boolean;
+}
+
+export declare const Player: PlayerBridge;

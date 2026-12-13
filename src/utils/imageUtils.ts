@@ -9,17 +9,29 @@ export function normalizeImageUrl(url: string, forceHttp = false): string {
     const value = (url || '').trim();
     if (!value) { return ''; }
 
+    const key = forceHttp ? `h:${value}` : value;
+    const hit = urlCache.get(key);
+    if (hit) { return hit; }
+
+    let result = value;
     // 本地绝对路径：Weex/Falcon 的 ImageLoader 需要 file:// 协议。
-    if (value.startsWith('/')) {
-        return `file://${value}`;
-    }
     if (value.startsWith('//')) {
-        return `http:${value}`;
+        result = `http:${value}`;
+    } else if (value.startsWith('/')) {
+        result = `file://${value}`;
+    } else if (forceHttp && /^https:/i.test(value)) {
+        result = `http:${value.slice('https:'.length)}`;
     }
-    if (forceHttp && /^https:/i.test(value)) {
-        return `http:${value.slice('https:'.length)}`;
-    }
-    return value;
+
+    urlCache.set(key, result);
+    return result;
+}
+
+/** 归一化结果缓存，图库滚动时避免重复做字符串处理。 */
+const urlCache = new Map<string, string>();
+
+export function clearImageUrlCache() {
+    urlCache.clear();
 }
 
 /**

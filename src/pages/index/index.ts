@@ -20,6 +20,7 @@ import { showError, showSuccess } from '../../components/ToastMessage';
 import { loadPassword, verifyPassword } from '../../utils/password';
 import { openSystemInput } from '../../utils/systemInput';
 import { exec } from '../../utils/nativeShell';
+import { getCachedScreenSize, getScreenSize } from '../../utils/device';
 import aiIcon from '../../../images/home/ai.png';
 import imageIcon from '../../../images/home/image.png';
 import fileIcon from '../../../images/home/file.png';
@@ -29,12 +30,14 @@ import settingsIcon from '../../../images/home/settings.png';
 
 export type indexOptions = {};
 
-const APP_VERSION = '2.4.4';
+const APP_VERSION = '3.0.0';
 const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
-const SWIPE_THRESHOLD = 28;
+const SWIPE_THRESHOLD = 36;
+const SWIPE_VELOCITY = 0.45;
 
 const index = defineComponent({
     data() {
+        const screen = getCachedScreenSize();
         return {
             $page: {} as FalconPage<indexOptions>,
             checking: true,
@@ -46,10 +49,17 @@ const index = defineComponent({
             clockTimer: null as number | null,
 
             page: 0,
-            animClass: '',
+            screenWidth: screen.width,
+            screenHeight: screen.height,
+            // 0 = 时钟页，-screenHeight = 应用页
+            offsetY: 0,
+            dragging: false,
+            animating: false,
+            animTimer: null as number | null,
+            appsKey: 0,
             touchStartY: 0,
             touchLastY: 0,
-            swiping: false,
+            touchStartAt: 0,
 
             apps: [
                 { key: 'ai', name: 'AI 助手', icon: aiIcon, theme: 'theme-ai' },
@@ -65,6 +75,34 @@ const index = defineComponent({
         };
     },
 
+    computed: {
+        // 0 → 1 的翻页进度，用来做时钟缩放/变暗的视差
+        swipeProgress(): number {
+            if (this.screenHeight <= 0) { return 0; }
+            const value = -this.offsetY / this.screenHeight;
+            return Math.max(0, Math.min(1, value));
+        },
+
+        clockStyle(): any {
+            const progress = this.swipeProgress;
+            return {
+                transform: `translateY(${Math.round(this.offsetY)}px) scale(${(1 - progress * 0.06).toFixed(3)})`,
+                opacity: String(1 - progress * 0.35),
+            };
+        },
+
+        appsStyle(): any {
+            const translate = Math.round(this.offsetY + this.screenHeight);
+            return {
+                transform: `translateY(${translate}px)`,
+            };
+        },
+
+        pageClass(): string {
+            return this.dragging ? 'page page-drag' : 'page page-anim';
+        },
+    },
+
     mounted() {
         // 旧版本把抽帧写在 /userdisk，这里主动清掉，避免占用用户空间。
         try {
@@ -72,6 +110,14 @@ const index = defineComponent({
         } catch {
             // Shell 不可用时忽略
         }
+        getScreenSize().then((size) => {
+            this.screenWidth = size.width;
+            this.screenHeight = size.height;
+            if (this.page === 1) {
+                this.offsetY = -this.screenHeight;
+            }
+            this.$forceUpdate();
+        }).catch(() => undefined);
         this.checkLock();
         this.updateClock();
         this.clockTimer = setInterval(() => this.updateClock(), 1000);
@@ -81,6 +127,10 @@ const index = defineComponent({
         if (this.clockTimer !== null) {
             clearInterval(this.clockTimer);
             this.clockTimer = null;
+        }
+        if (this.animTimer !== null) {
+            clearInterval(this.animTimer);
+            this.animTimer = null;
         }
     },
 
@@ -116,9 +166,50 @@ const index = defineComponent({
 
         goPage(target: number) {
             if (this.page === target) { return; }
+            const height = this.screenHeight || 170;
             this.page = target;
-            this.animClass = target === 1 ? 'page-up' : 'page-down';
-            this.$forceUpdate();
+            if (target === 1) {
+                this.appsKey += 1;
+            }
+            this.animateOffsetTo(target === 1 ? -height : 0);
+        },
+
+        // 用定时器做缓动，不依赖 Weex 的 transition 支持
+        animateOffsetTo(target: number, onDone?: () => void) {
+            if (this.animTimer !== null) {
+                clearInterval(this.animTimer);
+                this.animTimer = null;
+            }
+            const start = this.offsetY;
+            const distance = target - start;
+            if (Math.abs(distance) < 1) {
+                this.offsetY = target;
+                this.animating = false;
+                this.$forceUpdate();
+                if (onDone) { onDone(); }
+                return;
+            }
+
+            this.animating = true;
+            const steps = 12;
+            let step = 0;
+            this.animTimer = setInterval(() => {
+                step += 1;
+                const progress = Math.min(1, step / steps);
+                const eased = 1 - Math.pow(1 - progress, 3);
+                this.offsetY = start + distance * eased;
+                this.$forceUpdate();
+                if (step >= steps) {
+                    if (this.animTimer !== null) {
+                        clearInterval(this.animTimer);
+                        this.animTimer = null;
+                    }
+                    this.offsetY = target;
+                    this.animating = false;
+                    this.$forceUpdate();
+                    if (onDone) { onDone(); }
+                }
+            }, 16) as unknown as number;
         },
 
         touchY(event: any): number {
@@ -132,23 +223,50 @@ const index = defineComponent({
             if (this.locked || this.checking) { return; }
             this.touchStartY = this.touchY(event);
             this.touchLastY = this.touchStartY;
-            this.swiping = true;
+            this.touchStartAt = Date.now();
+            this.dragging = true;
         },
 
         onTouchMove(event: any) {
-            if (!this.swiping) { return; }
-            this.touchLastY = this.touchY(event);
+            if (!this.dragging) { return; }
+            const height = this.screenHeight || 170;
+            const current = this.touchY(event);
+            this.touchLastY = current;
+            const base = this.page === 1 ? -height : 0;
+            let next = base + (current - this.touchStartY);
+
+            // 越界阻尼，翻到头时仍有跟手感
+            if (next > 0) {
+                next *= 0.32;
+            } else if (next < -height) {
+                next = -height + (next + height) * 0.32;
+            }
+            this.offsetY = next;
+            this.$forceUpdate();
         },
 
         onTouchEnd(event: any) {
-            if (!this.swiping) { return; }
-            this.swiping = false;
+            if (!this.dragging) { return; }
+            this.dragging = false;
+
+            const height = this.screenHeight || 170;
             const endY = this.touchY(event) || this.touchLastY;
             const delta = endY - this.touchStartY;
-            if (delta <= -SWIPE_THRESHOLD && this.page === 0) {
+            const elapsed = Math.max(1, Date.now() - this.touchStartAt);
+            const velocity = delta / elapsed;
+
+            const shouldNext = this.page === 0
+                && (delta <= -SWIPE_THRESHOLD || velocity <= -SWIPE_VELOCITY);
+            const shouldPrev = this.page === 1
+                && (delta >= SWIPE_THRESHOLD || velocity >= SWIPE_VELOCITY);
+
+            if (shouldNext) {
                 this.goPage(1);
-            } else if (delta >= SWIPE_THRESHOLD && this.page === 1) {
+            } else if (shouldPrev) {
                 this.goPage(0);
+            } else {
+                // 回弹
+                this.animateOffsetTo(this.page === 1 ? -height : 0);
             }
         },
 

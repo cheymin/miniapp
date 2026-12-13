@@ -1,3 +1,4 @@
+// Loli 风图库：顶部胶囊路径条 + 圆角照片墙，分批淡入。
 @import url('../../styles/section.less');
 
 .gallery {
@@ -8,30 +9,43 @@
 }
 
 .gallery-head {
-    height: 24px;
+    height: 30px;
     padding: 0 8px;
     display: flex;
     flex-direction: row;
     align-items: center;
     border-bottom-width: 1px;
-    border-bottom-color: #151726;
+    border-bottom-color: #161829;
 }
 
 .gallery-back {
-    margin-right: 8px;
-    font-size: 12px;
-    color: #8b93b5;
+    margin-right: 6px;
+    height: 20px;
+    line-height: 20px;
+    padding: 0 8px;
+    font-size: 11px;
+    color: #d6dbff;
+    background-color: #1a1d30;
+    border-radius: 10px;
 }
 
 .gallery-path {
     flex: 1;
     height: 20px;
-    line-height: 20px;
-    padding: 0 8px;
-    font-size: 11px;
-    color: #c9cfe8;
-    background-color: #12141f;
-    border-radius: 7px;
+    margin-right: 6px;
+    padding: 0 9px;
+    background-color: #101322;
+    border-width: 1px;
+    border-color: #1d2136;
+    border-radius: 10px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+}
+
+.gallery-path-text {
+    font-size: 10px;
+    color: #8e96c0;
 }
 
 .gallery-count {
@@ -41,8 +55,13 @@
 }
 
 .gallery-refresh {
+    height: 20px;
+    line-height: 20px;
+    padding: 0 8px;
     font-size: 11px;
-    color: #8b93b5;
+    color: #a6b2ff;
+    background-color: #1b2140;
+    border-radius: 10px;
 }
 
 .gallery-scroll {
@@ -50,30 +69,27 @@
 }
 
 .gallery-grid {
-    padding: 5px 5px 10px;
+    padding: 6px 8px 2px;
     display: flex;
     flex-direction: row;
     flex-wrap: wrap;
 }
 
 .gallery-cell {
-    width: 108px;
-    height: 82px;
+    margin: 0 4px 8px 0;
     display: flex;
     flex-direction: column;
-    align-items: center;
+    align-items: flex-start;
+    animation: galleryIn 180ms ease-out;
 }
 
 .gallery-thumb {
-    width: 102px;
-    height: 62px;
     border-radius: 8px;
     background-color: #141724;
 }
 
 .gallery-name {
     margin-top: 2px;
-    width: 102px;
     height: 12px;
     line-height: 12px;
     font-size: 9px;
@@ -81,9 +97,34 @@
     text-overflow: ellipsis;
 }
 
+.gallery-more {
+    padding: 4px 0 10px;
+    align-items: center;
+    display: flex;
+    flex-direction: row;
+    justify-content: center;
+}
+
+.gallery-more-text {
+    font-size: 9px;
+    color: #4a4e66;
+}
+
 .gallery-empty {
     margin-top: 30px;
     text-align: center;
     font-size: 12px;
     color: #5c6178;
+}
+
+@keyframes galleryIn {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
 }
