@@ -514,6 +514,15 @@ const videoPlayer = defineComponent({
             this.initialize();
         },
 
+        // 本框架页面关闭走 onUnload/onHide，不保证触发 Vue 的 unmounted
+        onUnload() {
+            this.shutdown();
+        },
+
+        onHide() {
+            this.shutdown();
+        },
+
         shutdown() {
             this.stopLoops();
             if (this.hideTimer !== null) {

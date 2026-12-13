@@ -58,13 +58,16 @@ function parseEntries(raw: string, base: string): FileEntry[] {
 
 export async function list(path: string): Promise<FileEntry[]> {
     const dir = path || '/';
+    // 不依赖 stat 的 -c：部分固件没有或参数不同，退回 wc -c 取真实字节数
     const script =
         `cd ${shellQuote(dir)} || exit 1; ` +
-        'ls -1a | while IFS= read -r n; do ' +
+        'for n in * .*; do ' +
         'case "$n" in .|..) continue;; esac; ' +
-        'if [ -d "$n" ]; then t=d; else t=f; fi; ' +
-        'set -- $(stat -c \'%s %Y\' "$n" 2>/dev/null); ' +
-        'printf \'%s\\t%s\\t%s\\t%s\\n\' "$t" "${1:-0}" "${2:-0}" "$n"; ' +
+        '[ -e "$n" ] || continue; ' +
+        'if [ -d "$n" ]; then t=d; s=0; else t=f; s=$(stat -c %s "$n" 2>/dev/null); ' +
+        '[ -n "$s" ] || s=$(wc -c < "$n" 2>/dev/null); fi; ' +
+        'm=$(stat -c %Y "$n" 2>/dev/null); ' +
+        'printf \'%s\\t%s\\t%s\\t%s\\n\' "$t" "${s:-0}" "${m:-0}" "$n"; ' +
         'done';
 
     const raw = await exec(script);
@@ -73,24 +76,29 @@ export async function list(path: string): Promise<FileEntry[]> {
 
 export async function statPath(path: string): Promise<FileEntry | null> {
     const target = shellQuote(path);
+    // 逐行输出类型/大小/时间，大小同样带 wc -c 兜底
     const raw = await exec(
         `if [ -e ${target} ]; then ` +
         `if [ -d ${target} ]; then echo d; else echo f; fi; ` +
-        `stat -c '%s %Y' ${target} 2>/dev/null; ` +
+        `s=$(stat -c %s ${target} 2>/dev/null); ` +
+        `[ -n "$s" ] || s=$(wc -c < ${target} 2>/dev/null); ` +
+        `m=$(stat -c %Y ${target} 2>/dev/null); ` +
+        `echo "\${s:-0}"; echo "\${m:-0}"; ` +
         'else echo n; fi'
     );
 
     const lines = (raw || '').split('\n');
     const type = (lines[0] || '').trim();
     if (!type || type === 'n') { return null; }
-    const info = (lines[1] || '').trim().split(/\s+/);
+    const size = Number((lines[1] || '').trim()) || 0;
+    const mtime = Number((lines[2] || '').trim()) || 0;
     const trimmed = path.replace(/\/+$/, '');
     return {
         name: trimmed.split('/').pop() || trimmed || '/',
         path: trimmed || '/',
         dir: type === 'd',
-        size: Number(info[0]) || 0,
-        mtime: Number(info[1]) || 0,
+        size,
+        mtime,
     };
 }
 

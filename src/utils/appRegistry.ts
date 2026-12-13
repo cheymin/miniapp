@@ -414,9 +414,20 @@ export async function installAmrPackage(source: string): Promise<string> {
 
     const info = await statPath(local);
     if (!info || info.dir || info.size <= 0) {
-        throw new Error('安装包不存在或为空');
+        throw new Error(`安装包不存在或为空：${local}`);
     }
 
-    const output = await exec(`miniapp_cli install ${shellQuote(local)} 2>&1`);
+    const cli = ((await exec('command -v miniapp_cli 2>/dev/null')) || '').trim() || 'miniapp_cli';
+    let output = await exec(`${shellQuote(cli)} install ${shellQuote(local)} 2>&1`);
+
+    // 个别固件的 CLI 读不到用户目录，复制到 /tmp 再装一次
+    if (/no such file|not found|不存在/i.test(output)) {
+        const temp = `/tmp/cheymin-install-${Date.now()}.amr`;
+        await exec(`cp -f ${shellQuote(local)} ${shellQuote(temp)}`);
+        const retry = await exec(`${shellQuote(cli)} install ${shellQuote(temp)} 2>&1`);
+        if (!/no such file|not found|不存在/i.test(retry)) {
+            output = retry;
+        }
+    }
     return output || '安装完成';
 }

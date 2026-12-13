@@ -31,6 +31,9 @@ const MAX_LINES = 400;
 const MAX_HISTORY = 100;
 const RC_MARK = '__CHEYMIN_RC__:';
 const PWD_MARK = '__CHEYMIN_PWD__:';
+const OUT_PATH = '/tmp/cheymin-term-out.log';
+const PID_PATH = '/tmp/cheymin-term.pid';
+const POLL_INTERVAL = 300;
 
 function stripAnsi(value: string): string {
     return String(value || '').replace(/\u001b\[[0-9;]*m/g, '');
@@ -50,6 +53,8 @@ const terminal = defineComponent({
             historyDraft: '',
             lines: [] as TermLine[],
             startedAt: 0,
+            pollTimer: null as number | null,
+            killRequested: false,
         };
     },
 
@@ -66,7 +71,23 @@ const terminal = defineComponent({
 
     methods: {
         goBack() {
+            this.onUnload();
             this.$page.finish();
+        },
+
+        onUnload() {
+            if (this.pollTimer !== null) {
+                clearTimeout(this.pollTimer);
+                this.pollTimer = null;
+            }
+            if (!this.busy) { return; }
+            this.busy = false;
+            const pidFile = shellQuote(PID_PATH);
+            exec(
+                `p=$(cat ${pidFile} 2>/dev/null); ` +
+                `[ -n "$p" ] && { kill -9 -$p 2>/dev/null; pkill -9 -P $p 2>/dev/null; kill -9 $p 2>/dev/null; }; ` +
+                `rm -f ${pidFile} ${shellQuote(OUT_PATH)}; true`
+            ).catch(() => undefined);
         },
 
         pushLine(type: TermLine['type'], text: string) {
@@ -190,51 +211,97 @@ const terminal = defineComponent({
 
             this.pushLine('cmd', `${this.prompt} ${cmd}`);
             this.busy = true;
+            this.killRequested = false;
             this.startedAt = Date.now();
             this.$forceUpdate();
 
+            // 后台执行 + 轮询输出：交互式命令不会把界面卡在“执行中”，可随时中断
+            const script = [
+                `cd ${shellQuote(this.cwd)} 2>/dev/null`,
+                `${cmd} < /dev/null > ${shellQuote(OUT_PATH)} 2>&1`,
+                `__cheymin_rc=$?`,
+                `echo "${RC_MARK}$__cheymin_rc" >> ${shellQuote(OUT_PATH)}`,
+                `echo "${PWD_MARK}$(pwd)" >> ${shellQuote(OUT_PATH)}`,
+            ].join('; ');
+
             try {
-                // 和真实 shell 一样：先切到当前目录，再执行；末尾回传退出码和 pwd
-                const wrapped = [
-                    `cd ${shellQuote(this.cwd)} 2>/dev/null`,
-                    `${cmd} 2>&1`,
-                    `__cheymin_rc=$?`,
-                    `echo ""`,
-                    `echo "${RC_MARK}$__cheymin_rc"`,
-                    `echo "${PWD_MARK}$(pwd)"`,
-                ].join('; ');
-                const output = await exec(wrapped);
-
-                let rc = 0;
-                let nextCwd = this.cwd;
-                const body: string[] = [];
-                String(output || '').split('\n').forEach((line) => {
-                    if (line.indexOf(RC_MARK) === 0) {
-                        rc = Number(line.slice(RC_MARK.length)) || 0;
-                        return;
-                    }
-                    if (line.indexOf(PWD_MARK) === 0) {
-                        const value = line.slice(PWD_MARK.length).trim();
-                        if (value.charAt(0) === '/') { nextCwd = value.replace(/\/+$/, '') || '/'; }
-                        return;
-                    }
-                    body.push(line);
-                });
-
-                const text = body.join('\n').replace(/\s+$/, '');
-                if (text) { this.pushLine('out', text); }
-                this.cwd = nextCwd;
-                if (rc !== 0) {
-                    const cost = Date.now() - this.startedAt;
-                    this.pushLine('rc', `[exit ${rc} · ${cost}ms]`);
-                }
+                await exec(
+                    `rm -f ${shellQuote(OUT_PATH)} ${shellQuote(PID_PATH)}; ` +
+                    `sh -c ${shellQuote(script)} >/dev/null 2>&1 & ` +
+                    `echo $! > ${shellQuote(PID_PATH)}`
+                );
+                this.pollTimer = setTimeout(() => this.pollRun(), POLL_INTERVAL) as unknown as number;
             } catch (e) {
+                this.busy = false;
                 this.pushLine('err', String(e || '命令执行失败'));
                 showError('命令执行失败');
-            } finally {
-                this.busy = false;
                 this.$forceUpdate();
             }
+        },
+
+        async pollRun() {
+            if (!this.busy) { return; }
+            const pidRaw = await exec(`cat ${shellQuote(PID_PATH)} 2>/dev/null`);
+            const pid = (pidRaw || '').trim();
+            let alive = false;
+            if (pid) {
+                const check = await exec(`kill -0 ${pid} 2>/dev/null && echo yes`);
+                alive = (check || '').indexOf('yes') >= 0;
+            }
+            if (alive) {
+                this.pollTimer = setTimeout(() => this.pollRun(), POLL_INTERVAL) as unknown as number;
+                return;
+            }
+
+            const output = await exec(`cat ${shellQuote(OUT_PATH)} 2>/dev/null`);
+            await exec(`rm -f ${shellQuote(OUT_PATH)} ${shellQuote(PID_PATH)}`);
+
+            let rc = 0;
+            let nextCwd = this.cwd;
+            const body: string[] = [];
+            String(output || '').split('\n').forEach((line) => {
+                if (line.indexOf(RC_MARK) === 0) {
+                    rc = Number(line.slice(RC_MARK.length)) || 0;
+                    return;
+                }
+                if (line.indexOf(PWD_MARK) === 0) {
+                    const value = line.slice(PWD_MARK.length).trim();
+                    if (value.charAt(0) === '/') { nextCwd = value.replace(/\/+$/, '') || '/'; }
+                    return;
+                }
+                body.push(line);
+            });
+
+            const text = body.join('\n').replace(/\s+$/, '');
+            if (text) { this.pushLine('out', text); }
+            this.cwd = nextCwd;
+
+            const cost = Date.now() - this.startedAt;
+            if (this.killRequested) {
+                this.pushLine('rc', `[已中断 · ${cost}ms]`);
+            } else if (rc !== 0) {
+                this.pushLine('rc', `[exit ${rc} · ${cost}ms]`);
+            }
+
+            this.busy = false;
+            this.killRequested = false;
+            this.pollTimer = null;
+            this.$forceUpdate();
+        },
+
+        async interrupt() {
+            if (!this.busy) { return; }
+            this.killRequested = true;
+            const pidRaw = await exec(`cat ${shellQuote(PID_PATH)} 2>/dev/null`);
+            const pid = (pidRaw || '').trim();
+            if (pid) {
+                await exec(
+                    `kill -9 -${pid} 2>/dev/null; ` +
+                    `pkill -9 -P ${pid} 2>/dev/null; ` +
+                    `kill -9 ${pid} 2>/dev/null; true`
+                );
+            }
+            this.pushLine('sys', '正在中断…');
         },
     },
 });

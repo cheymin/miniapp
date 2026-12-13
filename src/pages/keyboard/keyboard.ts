@@ -9,21 +9,21 @@ const LETTER_ROWS: string[][] = [
     ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'],
     ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l'],
     ['⇧', 'z', 'x', 'c', 'v', 'b', 'n', 'm', '⌫'],
-    ['123', '←', '空格', '→', '清', '取消', '确定'],
+    ['123', '空格', '清'],
 ];
 
 const NUMBER_ROWS: string[][] = [
     ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'],
     ['-', '/', ':', ';', '(', ')', '¥', '&', '@', '"'],
     ['#+=', '.', ',', '?', '!', "'", '⌫'],
-    ['ABC', '←', '空格', '→', '清', '取消', '确定'],
+    ['ABC', '空格', '清'],
 ];
 
 const SYMBOL_ROWS: string[][] = [
     ['[', ']', '{', '}', '#', '%', '^', '*', '+', '='],
     ['_', '\\', '|', '~', '<', '>', '€', '£', '·', '"'],
     ['123', '.', ',', '?', '!', "'", '⌫'],
-    ['ABC', '←', '空格', '→', '清', '取消', '确定'],
+    ['ABC', '空格', '清'],
 ];
 
 const keyboard = defineComponent({
@@ -49,18 +49,7 @@ const keyboard = defineComponent({
         },
 
         display(): string {
-            const raw = this.value;
-            const caret = `${raw.slice(0, this.cursor)}|${raw.slice(this.cursor)}`;
-            if (caret.length <= 64) { return caret; }
-            const windowSize = 60;
-            let start = Math.max(0, this.cursor - 30);
-            if (start + windowSize > raw.length) {
-                start = Math.max(0, raw.length - windowSize);
-            }
-            const end = Math.min(raw.length, start + windowSize);
-            const prefix = start > 0 ? '…' : '';
-            const suffix = end < raw.length ? '…' : '';
-            return `${prefix}${raw.slice(start, this.cursor)}|${raw.slice(this.cursor, end)}${suffix}`;
+            return `${this.value.slice(0, this.cursor)}|${this.value.slice(this.cursor)}`;
         },
 
         hint(): string {
@@ -96,12 +85,9 @@ const keyboard = defineComponent({
 
         keyClass(key: string): string {
             if (key === '空格') { return 'kb-key kb-key-space'; }
-            if (key === '确定') { return 'kb-key kb-key-ok'; }
-            if (key === '取消') { return 'kb-key kb-key-cancel'; }
+            if (key === '清') { return 'kb-key kb-key-special'; }
             if (key === '123' || key === 'ABC' || key === '#+=') { return 'kb-key kb-key-layer'; }
-            if (key === '⇧' || key === '⌫' || key === '←' || key === '→' || key === '清') {
-                return 'kb-key kb-key-special';
-            }
+            if (key === '⇧' || key === '⌫') { return 'kb-key kb-key-special'; }
             return 'kb-key';
         },
 

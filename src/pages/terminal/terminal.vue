@@ -33,7 +33,10 @@
                     :class="'term-line term-line-' + line.type">{{ line.text }}</text>
             </scroller>
 
-            <text v-if="busy" class="term-busy">执行中…</text>
+            <div v-if="busy" class="term-busy-row">
+                <text class="term-busy">执行中（可中断）…</text>
+                <text class="term-kill" @click="interrupt">中断</text>
+            </div>
 
             <div class="term-input-row">
                 <div class="term-linebox" @click="editCommand">

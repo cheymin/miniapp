@@ -24,7 +24,7 @@ import { DEFAULT_SETTINGS, loadSettings, saveSettings } from '../../utils/settin
 
 export type appSettingsOptions = {};
 
-const APP_VERSION = '3.1.0';
+const APP_VERSION = '3.2.0';
 const LEGACY_CACHE = '/userdisk/.cheymin/player';
 const TEMP_CACHE = '/tmp/cheymin-player';
 const BAR_OPTIONS = [2000, 4000, 8000, 0];
