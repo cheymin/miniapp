@@ -109,6 +109,20 @@
             </div>
 
             <div class="group">
+                <text class="group-title">音乐</text>
+                <div class="card">
+                    <div class="row" @click="editMusicDownloadDir">
+                        <div class="row-icon icon-music"><text class="row-icon-text">音</text></div>
+                        <div class="row-main">
+                            <text class="row-title">下载目录</text>
+                            <text class="row-desc">{{ musicDownloadDir }}</text>
+                        </div>
+                        <text class="row-action">修改</text>
+                    </div>
+                </div>
+            </div>
+
+            <div class="group">
                 <text class="group-title">输入</text>
                 <div class="card">
                     <div class="row" @click="toggleKeyboard">
@@ -139,13 +153,13 @@
             <div class="group">
                 <text class="group-title">关于</text>
                 <div class="card">
-                    <div class="row">
+                    <div class="row" @click="openAbout">
                         <div class="row-icon icon-info"><text class="row-icon-text">版</text></div>
                         <div class="row-main">
-                            <text class="row-title">Cheymin Pen</text>
+                            <text class="row-title">Pentool</text>
                             <text class="row-desc">版本 v{{ version }}</text>
                         </div>
-                        <text class="row-action" @click="openUpdate">检查更新</text>
+                        <text class="row-action">查看</text>
                     </div>
                 </div>
             </div>

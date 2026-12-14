@@ -21,6 +21,9 @@ export interface AppSettings {
     apiModel: string;
     // 输入法：system = 系统键盘，builtin = 自带键盘
     keyboardMode: 'system' | 'builtin';
+    // 音乐默认音源与下载目录
+    musicSource: 'netease' | 'gqh';
+    musicDownloadDir: string;
 }
 
 const SETTINGS_DIR = '/userdisk/.cheymin';
@@ -36,6 +39,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
     apiBaseUrl: 'https://music.cheymin.top',
     apiModel: 'netease',
     keyboardMode: 'system',
+    musicSource: 'netease',
+    musicDownloadDir: '/userdisk/Music',
 };
 
 let cache: AppSettings | null = null;
@@ -60,6 +65,8 @@ function normalize(raw: any): AppSettings {
         apiBaseUrl: textOr(value.apiBaseUrl, DEFAULT_SETTINGS.apiBaseUrl).replace(/\/+$/, ''),
         apiModel: textOr(value.apiModel, DEFAULT_SETTINGS.apiModel),
         keyboardMode: value.keyboardMode === 'builtin' ? 'builtin' : 'system',
+        musicSource: value.musicSource === 'gqh' ? 'gqh' : 'netease',
+        musicDownloadDir: textOr(value.musicDownloadDir, DEFAULT_SETTINGS.musicDownloadDir),
     };
 }
 

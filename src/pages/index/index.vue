@@ -21,7 +21,7 @@
                 <div :class="pageClass + ' page page-clock'" :style="clockStyle">
                     <text class="clock-time">{{ clockTime }}</text>
                     <text class="clock-date">{{ clockDate }}</text>
-                    <text class="clock-brand">Cheymin Pen</text>
+                    <text class="clock-brand">Pentool</text>
                     <text class="swipe-hint" :style="{ opacity: String(1 - swipeProgress) }">↑ 上滑查看应用</text>
                 </div>
 

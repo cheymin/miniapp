@@ -24,7 +24,7 @@ import { DEFAULT_SETTINGS, loadSettings, saveSettings } from '../../utils/settin
 
 export type appSettingsOptions = {};
 
-const APP_VERSION = '3.3.0';
+const APP_VERSION = '3.3.1';
 const LEGACY_CACHE = '/userdisk/.cheymin/player';
 const TEMP_CACHE = '/tmp/cheymin-player';
 const BAR_OPTIONS = [2000, 4000, 8000, 0];
@@ -41,6 +41,7 @@ const appSettings = defineComponent({
             transferPort: DEFAULT_SETTINGS.transferPort,
             transferRoot: DEFAULT_SETTINGS.transferRoot,
             keyboardMode: DEFAULT_SETTINGS.keyboardMode as 'system' | 'builtin',
+            musicDownloadDir: DEFAULT_SETTINGS.musicDownloadDir,
         };
     },
 
@@ -65,6 +66,7 @@ const appSettings = defineComponent({
             this.transferPort = settings.transferPort;
             this.transferRoot = settings.transferRoot;
             this.keyboardMode = settings.keyboardMode;
+            this.musicDownloadDir = settings.musicDownloadDir;
             this.$forceUpdate();
         },
 
@@ -122,6 +124,27 @@ const appSettings = defineComponent({
             } catch (e) {
                 showError(`保存失败: ${e}`);
             }
+        },
+
+        editMusicDownloadDir() {
+            openSystemInput(
+                () => this.musicDownloadDir,
+                async (value) => {
+                    const target = value.trim();
+                    if (!target) { return; }
+                    try {
+                        await saveSettings({ musicDownloadDir: target });
+                        this.musicDownloadDir = target;
+                        showSuccess('音乐下载目录已保存');
+                    } catch (e) {
+                        showError(`保存失败: ${e}`);
+                    }
+                },
+                (value) => {
+                    if (!value.trim()) { return '请输入目录路径'; }
+                    if (!value.trim().startsWith('/')) { return '请输入绝对路径'; }
+                }
+            );
         },
 
         editTransferRoot() {
@@ -189,6 +212,10 @@ const appSettings = defineComponent({
             }).catch((e) => {
                 showError(`清理失败: ${e}`);
             });
+        },
+
+        openAbout() {
+            $falcon.navTo('about', {});
         },
 
         openUpdate() {

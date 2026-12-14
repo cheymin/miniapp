@@ -13,7 +13,10 @@ export interface Song {
     album: string;
     pic: string;
     duration: number;
+    source: 'netease' | 'gqh';
 }
+
+export type MusicSource = 'netease' | 'gqh';
 
 function text(value: any): string {
     return typeof value === 'string' ? value : '';
@@ -63,6 +66,7 @@ function normalizeSong(raw: any, index: number): Song | null {
         album,
         pic: normalizePic(pic),
         duration,
+        source: 'netease',
     };
 }
 
@@ -105,9 +109,49 @@ async function getJson(path: string): Promise<any> {
     }
 }
 
-export async function searchSongs(keyword: string): Promise<Song[]> {
+export async function searchSongs(keyword: string, source: MusicSource = 'netease'): Promise<Song[]> {
+    if (source === 'gqh') { return searchGqh(keyword); }
     const payload = await getJson(`/api/netease/search?keywords=${encodeURIComponent(keyword)}&limit=30`);
     return extractSongs(payload);
+}
+
+/** 歌曲海搜索：id 形如 site:track，统一加 gqh_ 前缀方便后续解析。 */
+async function searchGqh(keyword: string): Promise<Song[]> {
+    const payload = await getJson(`/api/gqh?route=search&kw=${encodeURIComponent(keyword)}`);
+    if (!payload) { return []; }
+    const list = Array.isArray(payload)
+        ? payload
+        : (payload.list || payload.data || payload.songs || payload.result || []);
+    if (!Array.isArray(list)) { return []; }
+
+    const songs: Song[] = [];
+    list.forEach((raw: any, index: number) => {
+        if (!raw || typeof raw !== 'object') { return; }
+        const rawId = String(raw.id === undefined || raw.id === null ? '' : raw.id);
+        if (!rawId) { return; }
+        let fullId = rawId;
+        if (
+            raw.site &&
+            fullId.indexOf('gqh_') !== 0 &&
+            fullId.indexOf(':') < 0
+        ) {
+            fullId = `${raw.site}:${fullId}`;
+        }
+        const id = fullId.indexOf('gqh_') === 0 ? fullId : `gqh_${fullId.replace(':', '_')}`;
+        let duration = firstNumber(raw.duration === undefined ? raw.dt : raw.duration);
+        if (duration > 1000) { duration = duration / 1000; }
+        const cover = normalizePic(text(raw.cover) || text(raw.pic) || text(raw.albumPic));
+        songs.push({
+            id,
+            name: text(raw.name) || text(raw.title) || `歌曲 ${index + 1}`,
+            artist: text(raw.artist) || text(raw.singer) || '',
+            album: text(raw.album) || text(raw.albumName) || '',
+            pic: cover,
+            duration,
+            source: 'gqh',
+        });
+    });
+    return songs;
 }
 
 export async function hotSongs(): Promise<Song[]> {
@@ -130,6 +174,21 @@ export async function songStreamUrl(id: string): Promise<string> {
     const base = (settings.apiBaseUrl || 'https://music.cheymin.top').replace(/\/+$/, '');
     const key = settings.apiKey ? `&key=${encodeURIComponent(settings.apiKey)}` : '';
     return `${base}/api/netease?route=url&id=${encodeURIComponent(id)}&level=exhigh${key}`;
+}
+
+/** 取可下载的音频直链：网易云直接返回解析地址，歌曲海先查 JSON。 */
+export async function songDownloadUrl(song: Song): Promise<string> {
+    if (song.source === 'gqh') {
+        const match = /^gqh_(hai|bao|piw|xgb|ke)_(.+)$/.exec(song.id);
+        if (!match) { throw new Error('歌曲海 ID 不合法'); }
+        const payload = await getJson(
+            `/api/gqh?route=url&site=${encodeURIComponent(match[1])}&id=${encodeURIComponent(match[2])}`
+        );
+        const url = payload && (payload.url || (payload.data && payload.data.url));
+        if (!url) { throw new Error('音源解析失败，可能版权受限'); }
+        return String(url).replace(/\\\//g, '/');
+    }
+    return songStreamUrl(song.id);
 }
 
 export async function songLyric(id: string): Promise<string> {

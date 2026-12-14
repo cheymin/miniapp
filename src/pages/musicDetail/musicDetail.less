@@ -1,0 +1,123 @@
+// 歌曲详情：左侧封面，右侧信息与下载。
+@import url('../../styles/section.less');
+
+.md {
+    background-color: #08070f;
+    padding: 4px 8px;
+    display: flex;
+    flex-direction: column;
+}
+
+.md-top {
+    height: 20px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+}
+
+.md-back {
+    height: 18px;
+    margin-right: 8px;
+    padding: 0 8px;
+    line-height: 18px;
+    font-size: 10px;
+    color: #aab3e0;
+    background-color: #171a2b;
+    border-radius: 9px;
+}
+
+.md-title {
+    font-size: 13px;
+    font-weight: bold;
+    color: #ffffff;
+}
+
+.md-source {
+    flex: 1;
+    text-align: right;
+    font-size: 9px;
+    color: #6b7088;
+}
+
+.md-body {
+    flex: 1;
+    margin-top: 4px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+}
+
+.md-cover {
+    width: 108px;
+    height: 108px;
+    margin-right: 12px;
+    border-radius: 10px;
+    background-color: #171a2b;
+}
+
+.md-cover-empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.md-cover-text {
+    font-size: 34px;
+    color: #3d4460;
+}
+
+.md-info {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+
+.md-name {
+    font-size: 15px;
+    font-weight: bold;
+    color: #ffffff;
+}
+
+.md-meta {
+    margin-top: 2px;
+    font-size: 10px;
+    color: #8f96b8;
+}
+
+.md-status {
+    margin-top: 4px;
+    font-size: 9px;
+    color: #57d695;
+}
+
+.md-actions {
+    height: 30px;
+    margin-top: 4px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+}
+
+.md-download {
+    width: 78px;
+    height: 28px;
+    line-height: 28px;
+    text-align: center;
+    font-size: 12px;
+    color: #ffffff;
+    background-color: #4b4bd0;
+    border-radius: 8px;
+}
+
+.md-download-busy {
+    color: #8f96b8;
+    background-color: #1c2032;
+}
+
+.md-path {
+    flex: 1;
+    margin-left: 8px;
+    font-size: 9px;
+    color: #6b7088;
+}

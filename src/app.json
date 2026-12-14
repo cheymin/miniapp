@@ -13,6 +13,8 @@
     "terminal": "pages/terminal/terminal.vue",
     "videoPlayer": "pages/videoPlayer/videoPlayer.vue",
     "music": "pages/music/music.vue",
+    "musicDetail": "pages/musicDetail/musicDetail.vue",
+    "about": "pages/about/about.vue",
     "editor": "pages/editor/editor.vue",
     "keyboard": "pages/keyboard/keyboard.vue",
     "transfer": "pages/transfer/transfer.vue",

@@ -1,0 +1,46 @@
+<template>
+    <div>
+        <div class="container md">
+            <div class="md-top">
+                <text class="md-back" @click="goBack">返回</text>
+                <text class="md-title">歌曲详情</text>
+                <text class="md-source">{{ sourceLabel }} · {{ durationText }}</text>
+            </div>
+
+            <div class="md-body">
+                <image v-if="picUrl" class="md-cover" :src="picUrl" resize="cover" />
+                <div v-else class="md-cover md-cover-empty">
+                    <text class="md-cover-text">♪</text>
+                </div>
+
+                <div class="md-info">
+                    <text class="md-name" lines="1">{{ name }}</text>
+                    <text class="md-meta" lines="1">{{ artist || '未知歌手' }}</text>
+                    <text class="md-meta" lines="1">{{ album || '未知专辑' }}</text>
+                    <text class="md-status" lines="1">{{ status || '仅提供下载，不提供播放' }}</text>
+                    <div class="md-actions">
+                        <text :class="'md-download' + (downloading ? ' md-download-busy' : '')"
+                            @click="download">{{ downloading ? '下载中…' : '下载' }}</text>
+                        <text v-if="downloadedPath" class="md-path" lines="1">{{ downloadedPath }}</text>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <ToastMessage />
+    </div>
+</template>
+
+<style lang="less" scoped>
+@import url('musicDetail.less');
+</style>
+
+<script>
+import ToastMessage from '../../components/ToastMessage.vue';
+import musicDetail from './musicDetail';
+export default {
+    ...musicDetail,
+    components: {
+        ToastMessage
+    }
+}
+</script>

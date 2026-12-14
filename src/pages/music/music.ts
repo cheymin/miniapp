@@ -1,29 +1,12 @@
-// 音乐页：搜索/热歌榜 + 音频播放（上游 music.cheymin.top）。
+// 音乐页：多音源搜索/榜单，点击进入详情下载（不再提供播放）。
 
 import { defineComponent } from 'vue';
 import { showError, showSuccess } from '../../components/ToastMessage';
 import { openSystemInput } from '../../utils/systemInput';
 import { normalizeImageUrl } from '../../utils/imageUtils';
-import { exec, shellQuote } from '../../utils/nativeShell';
-import { loadSettings } from '../../utils/settingsStore';
-import {
-    LyricLine,
-    Song,
-    hotSongs,
-    parseLyric,
-    searchSongs,
-    songLyric,
-    songStreamUrl,
-} from '../../utils/musicApi';
-import {
-    downloadAudio,
-    isDecoderAlive,
-    pauseAudio,
-    playAudio,
-    positionSeconds,
-    resumeAudio,
-    stopAudio,
-} from '../../utils/audio';
+import { loadSettings, saveSettings } from '../../utils/settingsStore';
+import { hotSongs, searchSongs } from '../../utils/musicApi';
+import type { MusicSource, Song } from '../../utils/musicApi';
 
 export type musicOptions = {};
 
@@ -35,70 +18,38 @@ const music = defineComponent({
             keyword: '',
             loading: false,
             loadingText: '正在加载热歌榜…',
-
-            current: null as Song | null,
-            currentIndex: -1,
-            playing: false,
-            paused: false,
-            preparing: false,
-            status: '',
-            position: 0,
-            duration: 0,
-            playToken: 0,
-            checking: false,
-
-            lyric: [] as LyricLine[],
-            lyricIndex: -1,
-
-            tickTimer: null as number | null,
+            source: 'netease' as MusicSource,
+            hint: '',
         };
     },
 
     computed: {
-        currentName(): string {
-            if (!this.current) { return '未选择歌曲'; }
-            return this.current.name;
+        sourceLabel(): string {
+            return this.source === 'gqh' ? '歌曲海' : '网易云';
         },
 
-        currentArtist(): string {
-            return this.current ? this.current.artist : '点击列表播放';
-        },
-
-        positionText(): string {
-            return `${this.formatTime(this.position)} / ${this.formatTime(this.duration)}`;
-        },
-
-        lyricText(): string {
-            if (this.preparing) { return this.status || '正在解析音源…'; }
-            if (this.lyricIndex >= 0 && this.lyric[this.lyricIndex]) {
-                return this.lyric[this.lyricIndex].text;
-            }
-            return this.status || '';
-        },
-
-        progressPercent(): number {
-            if (this.duration <= 0) { return 0; }
-            return Math.max(0, Math.min(100, (this.position / this.duration) * 100));
+        listTitle(): string {
+            if (this.keyword) { return `搜索：${this.keyword}`; }
+            return this.source === 'gqh' ? '歌曲海' : '热歌榜';
         },
     },
 
     mounted() {
-        loadSettings(true).then(() => this.loadHot());
-        this.tickTimer = setInterval(() => this.tick(), 500) as unknown as number;
-    },
-
-    unmounted() {
-        if (this.tickTimer !== null) {
-            clearInterval(this.tickTimer);
-            this.tickTimer = null;
-        }
-        this.playToken += 1;
-        stopAudio().catch(() => undefined);
+        loadSettings(true).then((settings) => {
+            this.source = settings.musicSource;
+            if (this.source === 'netease') {
+                this.loadHot();
+            } else {
+                this.hint = '歌曲海音源：请输入关键词搜索';
+                this.loading = false;
+                this.$forceUpdate();
+            }
+        }).catch(() => this.loadHot());
     },
 
     methods: {
         formatTime(seconds: number): string {
-            if (!Number.isFinite(seconds) || seconds <= 0) { return '00:00'; }
+            if (!Number.isFinite(seconds) || seconds <= 0) { return '--:--'; }
             const total = Math.floor(seconds);
             return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
         },
@@ -111,9 +62,28 @@ const music = defineComponent({
             this.$page.finish();
         },
 
+        async switchSource(source: MusicSource) {
+            if (source === this.source) { return; }
+            this.source = source;
+            this.songs = [];
+            this.keyword = '';
+            this.hint = '';
+            this.loading = false;
+            saveSettings({ musicSource: source }).catch(() => undefined);
+            this.$forceUpdate();
+            if (source === 'netease') {
+                this.loadHot();
+            } else {
+                this.hint = '歌曲海音源：请输入关键词搜索';
+                this.$forceUpdate();
+            }
+        },
+
         async loadHot() {
+            if (this.source !== 'netease') { return; }
             this.loading = true;
             this.loadingText = '正在加载热歌榜…';
+            this.hint = '';
             this.$forceUpdate();
             try {
                 const songs = await hotSongs();
@@ -121,7 +91,7 @@ const music = defineComponent({
                     this.songs = songs;
                     this.keyword = '';
                 } else {
-                    this.status = '热歌榜为空，试试搜索';
+                    this.hint = '热歌榜为空，试试搜索';
                 }
             } catch (e) {
                 showError(String(e || '加载失败'));
@@ -134,23 +104,9 @@ const music = defineComponent({
         search() {
             openSystemInput(
                 () => this.keyword,
-                async (value) => {
+                (value) => {
                     const keyword = value.trim();
-                    if (!keyword) { return; }
-                    this.keyword = keyword;
-                    this.loading = true;
-                    this.loadingText = `正在搜索「${keyword}」…`;
-                    this.$forceUpdate();
-                    try {
-                        const songs = await searchSongs(keyword);
-                        this.songs = songs;
-                        if (!songs.length) { showSuccess('没有找到歌曲'); }
-                    } catch (e) {
-                        showError(String(e || '搜索失败'));
-                    } finally {
-                        this.loading = false;
-                        this.$forceUpdate();
-                    }
+                    if (keyword) { this.runSearch(keyword); }
                 },
                 (value) => {
                     if (!value.trim()) { return '请输入歌名或歌手'; }
@@ -158,151 +114,50 @@ const music = defineComponent({
             );
         },
 
-        async playAt(index: number) {
+        async runSearch(keyword: string) {
+            this.keyword = keyword;
+            this.loading = true;
+            this.loadingText = `正在${this.sourceLabel}搜索「${keyword}」…`;
+            this.hint = '';
+            this.$forceUpdate();
+            try {
+                const songs = await searchSongs(keyword, this.source);
+                this.songs = songs;
+                if (!songs.length) {
+                    this.hint = '没有找到歌曲，换个关键词试试';
+                    showSuccess('没有找到歌曲');
+                }
+            } catch (e) {
+                showError(String(e || '搜索失败'));
+                this.hint = '搜索失败，请稍后重试';
+            } finally {
+                this.loading = false;
+                this.$forceUpdate();
+            }
+        },
+
+        refresh() {
+            if (this.keyword) {
+                this.runSearch(this.keyword);
+            } else if (this.source === 'netease') {
+                this.loadHot();
+            } else {
+                this.search();
+            }
+        },
+
+        openSong(index: number) {
             const song = this.songs[index];
             if (!song) { return; }
-            this.playToken += 1;
-            const token = this.playToken;
-
-            this.current = song;
-            this.currentIndex = index;
-            this.preparing = true;
-            this.playing = false;
-            this.paused = false;
-            this.position = 0;
-            this.duration = song.duration || 0;
-            this.lyric = [];
-            this.lyricIndex = -1;
-            this.status = '正在下载音源…';
-            this.$forceUpdate();
-
-            try {
-                const url = await songStreamUrl(song.id);
-                const local = await downloadAudio(url);
-                if (token !== this.playToken) { return; }
-
-                let total = song.duration || 0;
-                if (total <= 0) { total = await this.probeDuration(local); }
-                this.duration = total;
-                await playAudio(local, total, 0);
-                if (token !== this.playToken) { return; }
-
-                this.preparing = false;
-                this.playing = true;
-                this.paused = false;
-                this.status = '';
-                this.$forceUpdate();
-                this.loadLyric(song.id);
-            } catch (e) {
-                if (token !== this.playToken) { return; }
-                this.preparing = false;
-                this.playing = false;
-                this.status = String(e || '播放失败');
-                showError(this.status);
-                this.$forceUpdate();
-            }
-        },
-
-        async probeDuration(path: string): Promise<number> {
-            const output = await exec(
-                `ffmpeg -hide_banner -i ${shellQuote(path)} 2>&1 | head -n 30`
-            ).catch(() => '');
-            const match = /Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(output || '');
-            if (!match) { return 0; }
-            return Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]);
-        },
-
-        async loadLyric(id: string) {
-            try {
-                const raw = await songLyric(id);
-                this.lyric = parseLyric(raw);
-            } catch {
-                this.lyric = [];
-            }
-        },
-
-        async togglePlay() {
-            if (this.preparing) { return; }
-            if (!this.current) {
-                if (this.songs.length) { this.playAt(0); }
-                return;
-            }
-            try {
-                if (this.playing) {
-                    await pauseAudio();
-                    this.playing = false;
-                    this.paused = true;
-                } else {
-                    await resumeAudio();
-                    this.playing = true;
-                    this.paused = false;
-                }
-                this.$forceUpdate();
-            } catch (e) {
-                showError(String(e || '操作失败'));
-            }
-        },
-
-        prev() {
-            if (!this.songs.length) { return; }
-            const nextIndex = this.currentIndex > 0 ? this.currentIndex - 1 : this.songs.length - 1;
-            this.playAt(nextIndex);
-        },
-
-        next() {
-            if (!this.songs.length) { return; }
-            const nextIndex = this.currentIndex >= 0 && this.currentIndex < this.songs.length - 1
-                ? this.currentIndex + 1
-                : 0;
-            this.playAt(nextIndex);
-        },
-
-        updateLyric() {
-            if (!this.lyric.length) { return; }
-            let index = -1;
-            for (let i = 0; i < this.lyric.length; i += 1) {
-                if (this.lyric[i].time <= this.position + 0.2) {
-                    index = i;
-                } else {
-                    break;
-                }
-            }
-            if (index !== this.lyricIndex) {
-                this.lyricIndex = index;
-                this.$forceUpdate();
-            }
-        },
-
-        async tick() {
-            if (this.playing) {
-                this.position = this.duration > 0
-                    ? Math.min(this.duration, positionSeconds())
-                    : positionSeconds();
-                this.updateLyric();
-                this.$forceUpdate();
-            }
-
-            if (!this.playing || this.checking) { return; }
-            this.checking = true;
-            try {
-                const alive = await isDecoderAlive();
-                if (!alive && this.playing) {
-                    this.playing = false;
-                    const nearEnd = this.duration > 0 && this.position >= this.duration - 2;
-                    if (nearEnd || this.position > 5) {
-                        // 自然播完：自动下一首
-                        this.next();
-                    } else {
-                        // 刚开始就没声，多半是解码失败，避免无限自动切歌
-                        this.status = '播放失败或音源不可用';
-                        this.$forceUpdate();
-                    }
-                }
-            } catch {
-                // 检测失败不视为结束
-            } finally {
-                this.checking = false;
-            }
+            $falcon.navTo('musicDetail', {
+                id: song.id,
+                source: song.source,
+                name: song.name,
+                artist: song.artist,
+                album: song.album,
+                pic: song.pic,
+                duration: song.duration,
+            });
         },
     },
 });
