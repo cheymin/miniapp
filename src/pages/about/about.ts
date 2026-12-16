@@ -1,10 +1,9 @@
 // 关于页：应用信息、版本与更新入口。
 
 import { defineComponent } from 'vue';
+import { APP_VERSION } from '../../utils/appInfo';
 
 export type aboutOptions = {};
-
-const APP_VERSION = '3.3.1';
 
 const about = defineComponent({
     data() {

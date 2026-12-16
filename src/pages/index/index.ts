@@ -21,6 +21,10 @@ import { loadPassword, verifyPassword } from '../../utils/password';
 import { openSystemInput } from '../../utils/systemInput';
 import { exec } from '../../utils/nativeShell';
 import { getCachedScreenSize, getScreenSize } from '../../utils/device';
+import { loadSettings } from '../../utils/settingsStore';
+import { normalizeImageUrl } from '../../utils/imageUtils';
+import { APP_VERSION } from '../../utils/appInfo';
+import { EMPTY_DEVICE_STATUS, DeviceStatus, formatMb, loadDeviceStatus } from '../../utils/deviceInfo';
 import aiIcon from '../../../images/home/ai.png';
 import imageIcon from '../../../images/home/image.png';
 import fileIcon from '../../../images/home/file.png';
@@ -30,7 +34,6 @@ import settingsIcon from '../../../images/home/settings.png';
 
 export type indexOptions = {};
 
-const APP_VERSION = '3.0.0';
 const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 const SWIPE_THRESHOLD = 36;
 const SWIPE_VELOCITY = 0.45;
@@ -57,9 +60,12 @@ const index = defineComponent({
             animating: false,
             animTimer: null as number | null,
             appsKey: 0,
+            pressedKey: '',
             touchStartY: 0,
             touchLastY: 0,
             touchStartAt: 0,
+            bgUrl: '',
+            device: { ...EMPTY_DEVICE_STATUS } as DeviceStatus,
 
             apps: [
                 { key: 'ai', name: 'AI 助手', icon: aiIcon, theme: 'theme-ai' },
@@ -102,6 +108,22 @@ const index = defineComponent({
         pageClass(): string {
             return this.dragging ? 'page page-drag' : 'page page-anim';
         },
+
+        bgStyle(): any {
+            return {
+                width: `${this.screenWidth}px`,
+                height: `${this.screenHeight}px`,
+            };
+        },
+
+        statusText(): string {
+            const parts: string[] = [];
+            if (this.device.battery > 0) { parts.push(`电量 ${this.device.battery}%`); }
+            if (this.device.storageTotalMb > 0) {
+                parts.push(`可用 ${formatMb(this.device.storageFreeMb)}`);
+            }
+            return parts.length ? parts.join(' · ') : 'Pentool 工具箱';
+        },
     },
 
     mounted() {
@@ -122,6 +144,12 @@ const index = defineComponent({
         this.checkLock();
         this.updateClock();
         this.clockTimer = setInterval(() => this.updateClock(), 1000);
+        this.loadDesktopSettings();
+    },
+
+    onShow() {
+        this.loadDesktopSettings();
+        this.updateClock();
     },
 
     unmounted() {
@@ -136,6 +164,33 @@ const index = defineComponent({
     },
 
     methods: {
+        async loadDesktopSettings() {
+            try {
+                const settings = await loadSettings(true);
+                this.bgUrl = settings.desktopBackground
+                    ? normalizeImageUrl(settings.desktopBackground)
+                    : '';
+                this.$forceUpdate();
+            } catch {
+                this.bgUrl = '';
+            }
+            loadDeviceStatus().then((status) => {
+                this.device = status;
+                this.$forceUpdate();
+            }).catch(() => undefined);
+        },
+
+        pressStart(key: string) {
+            this.pressedKey = key;
+            this.$forceUpdate();
+        },
+
+        pressEnd() {
+            if (!this.pressedKey) { return; }
+            this.pressedKey = '';
+            this.$forceUpdate();
+        },
+
         updateClock() {
             const now = new Date();
             this.clockTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;

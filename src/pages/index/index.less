@@ -7,6 +7,22 @@
     overflow: hidden;
 }
 
+.desktop-bg {
+    position: absolute;
+    left: 0;
+    top: 0;
+    opacity: 0.55;
+}
+
+.desktop-bg-overlay {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    background-color: rgba(7, 6, 15, 0.38);
+}
+
 .pager {
     position: absolute;
     left: 0;
@@ -78,8 +94,14 @@
     color: #a3a8c3;
 }
 
-.clock-brand {
+.clock-brand-row {
     margin-top: 6px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+}
+
+.clock-brand {
     height: 18px;
     line-height: 18px;
     padding: 0 10px;
@@ -88,6 +110,18 @@
     letter-spacing: 2px;
     background-color: rgba(74, 60, 140, 0.35);
     border-radius: 9px;
+}
+
+.clock-version {
+    margin-left: 5px;
+    font-size: 9px;
+    color: #6b7088;
+}
+
+.clock-status {
+    margin-top: 8px;
+    font-size: 10px;
+    color: #8f96b8;
 }
 
 .swipe-hint {
@@ -153,6 +187,11 @@
     align-items: center;
     justify-content: center;
     animation: appIn 280ms ease-out;
+}
+
+.app-item-pressed {
+    opacity: 0.82;
+    transform: scale(0.92);
 }
 
 .app-icon {

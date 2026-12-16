@@ -24,6 +24,8 @@ export interface AppSettings {
     // 音乐默认音源与下载目录
     musicSource: 'netease' | 'gqh';
     musicDownloadDir: string;
+    // 桌面背景图片路径（空字符串表示使用默认深色背景）
+    desktopBackground: string;
 }
 
 const SETTINGS_DIR = '/userdisk/.cheymin';
@@ -41,6 +43,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     keyboardMode: 'system',
     musicSource: 'netease',
     musicDownloadDir: '/userdisk/Music',
+    desktopBackground: '',
 };
 
 let cache: AppSettings | null = null;
@@ -67,6 +70,7 @@ function normalize(raw: any): AppSettings {
         keyboardMode: value.keyboardMode === 'builtin' ? 'builtin' : 'system',
         musicSource: value.musicSource === 'gqh' ? 'gqh' : 'netease',
         musicDownloadDir: textOr(value.musicDownloadDir, DEFAULT_SETTINGS.musicDownloadDir),
+        desktopBackground: typeof value.desktopBackground === 'string' ? value.desktopBackground.trim() : '',
     };
 }
 

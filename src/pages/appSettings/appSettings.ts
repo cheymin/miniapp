@@ -1,19 +1,4 @@
-// Copyright (C) 2025 Langning Chen
-//
-// This file is part of miniapp.
-//
-// miniapp is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// miniapp is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with miniapp.  If not, see <https://www.gnu.org/licenses/>.
+// 设置页：参考 LoliAPP 的搜索框 + 分组卡片布局，补充设备状态与桌面背景设置。
 
 import { defineComponent } from 'vue';
 import { showError, showSuccess } from '../../components/ToastMessage';
@@ -21,10 +6,11 @@ import { loadPassword, savePassword } from '../../utils/password';
 import { openSystemInput } from '../../utils/systemInput';
 import { exec } from '../../utils/nativeShell';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from '../../utils/settingsStore';
+import { APP_VERSION } from '../../utils/appInfo';
+import { EMPTY_DEVICE_STATUS, DeviceStatus, formatMb, loadDeviceStatus } from '../../utils/deviceInfo';
 
 export type appSettingsOptions = {};
 
-const APP_VERSION = '3.3.1';
 const LEGACY_CACHE = '/userdisk/.cheymin/player';
 const TEMP_CACHE = '/tmp/cheymin-player';
 const BAR_OPTIONS = [2000, 4000, 8000, 0];
@@ -35,6 +21,7 @@ const appSettings = defineComponent({
             $page: {} as FalconPage<appSettingsOptions>,
             hasPassword: false,
             version: APP_VERSION,
+            searchKeyword: '',
             galleryDir: DEFAULT_SETTINGS.galleryDir,
             viewerBarHideMs: DEFAULT_SETTINGS.viewerBarHideMs,
             viewerSwipe: DEFAULT_SETTINGS.viewerSwipe,
@@ -42,6 +29,9 @@ const appSettings = defineComponent({
             transferRoot: DEFAULT_SETTINGS.transferRoot,
             keyboardMode: DEFAULT_SETTINGS.keyboardMode as 'system' | 'builtin',
             musicDownloadDir: DEFAULT_SETTINGS.musicDownloadDir,
+            desktopBackground: '',
+            infoLoading: false,
+            device: { ...EMPTY_DEVICE_STATUS } as DeviceStatus,
         };
     },
 
@@ -50,14 +40,72 @@ const appSettings = defineComponent({
             if (this.viewerBarHideMs <= 0) { return '永久隐藏'; }
             return `${Math.round(this.viewerBarHideMs / 1000)} 秒`;
         },
+
+        batteryText(): string {
+            return this.device.battery > 0 ? `${this.device.battery}%` : '--';
+        },
+
+        storageText(): string {
+            if (!this.device.storageTotalMb) { return '--'; }
+            return `${formatMb(this.device.storageFreeMb)} / ${formatMb(this.device.storageTotalMb)}`;
+        },
+
+        memoryText(): string {
+            if (!this.device.memoryTotalMb) { return '--'; }
+            return `${formatMb(this.device.memoryFreeMb)} / ${formatMb(this.device.memoryTotalMb)}`;
+        },
+
+        hasSearchResult(): boolean {
+            const keyword = (this.searchKeyword || '').trim().toLowerCase();
+            if (!keyword) { return true; }
+            const groups = [
+                '状态与信息 设备信息 刷新',
+                '外观 个性化 桌面背景 图片',
+                '安全 应用锁 密码',
+                'AI 助手 模型 接口 api',
+                '图库 图片 默认目录 查看器 工具条 滑动',
+                '文件快传 局域网 共享目录 网页',
+                '音乐 下载目录 音源',
+                '输入 键盘 系统 自带',
+                '存储 清理 缓存',
+                '关于 版本 更新 软件 检查',
+            ];
+            return groups.some((item) => item.toLowerCase().indexOf(keyword) >= 0);
+        },
     },
 
     mounted() {
         this.refreshPasswordState();
         this.refreshSettings();
+        this.loadDeviceInfo();
     },
 
     methods: {
+        goBack() {
+            this.$page.finish();
+        },
+
+        match(text: string): boolean {
+            const keyword = (this.searchKeyword || '').trim().toLowerCase();
+            if (!keyword) { return true; }
+            return text.toLowerCase().indexOf(keyword) >= 0;
+        },
+
+        editSearch() {
+            openSystemInput(
+                () => this.searchKeyword,
+                (value) => {
+                    this.searchKeyword = value.trim();
+                    this.$forceUpdate();
+                }
+            );
+        },
+
+        clearSearch() {
+            this.searchKeyword = '';
+            this.$forceUpdate();
+        },
+
         async refreshSettings() {
             const settings = await loadSettings(true);
             this.galleryDir = settings.galleryDir;
@@ -67,7 +115,20 @@ const appSettings = defineComponent({
             this.transferRoot = settings.transferRoot;
             this.keyboardMode = settings.keyboardMode;
             this.musicDownloadDir = settings.musicDownloadDir;
+            this.desktopBackground = settings.desktopBackground;
             this.$forceUpdate();
+        },
+
+        async loadDeviceInfo() {
+            if (this.infoLoading) { return; }
+            this.infoLoading = true;
+            this.$forceUpdate();
+            try {
+                this.device = await loadDeviceStatus();
+            } finally {
+                this.infoLoading = false;
+                this.$forceUpdate();
+            }
         },
 
         editGalleryDir() {
@@ -165,6 +226,36 @@ const appSettings = defineComponent({
                     if (!value.trim().startsWith('/')) { return '请输入绝对路径'; }
                 }
             );
+        },
+
+        editDesktopBackground() {
+            openSystemInput(
+                () => this.desktopBackground,
+                async (value) => {
+                    const target = value.trim();
+                    try {
+                        await saveSettings({ desktopBackground: target });
+                        this.desktopBackground = target;
+                        showSuccess(target ? '桌面背景已设置' : '已恢复默认背景');
+                    } catch (e) {
+                        showError(`保存失败: ${e}`);
+                    }
+                },
+                (value) => {
+                    const target = value.trim();
+                    if (target && !target.startsWith('/')) { return '请输入绝对路径'; }
+                }
+            );
+        },
+
+        clearDesktopBackground() {
+            saveSettings({ desktopBackground: '' }).then(() => {
+                this.desktopBackground = '';
+                this.$forceUpdate();
+                showSuccess('已恢复默认背景');
+            }).catch((e) => {
+                showError(`保存失败: ${e}`);
+            });
         },
 
         openTransfer() {

@@ -15,13 +15,19 @@
             </div>
 
             <div v-else class="pager">
+                <image v-if="bgUrl" class="desktop-bg" :src="bgUrl" :style="bgStyle" resize="cover" />
+                <div v-if="bgUrl" class="desktop-bg-overlay"></div>
                 <div class="glow glow-a"></div>
                 <div class="glow glow-b"></div>
 
                 <div :class="pageClass + ' page page-clock'" :style="clockStyle">
                     <text class="clock-time">{{ clockTime }}</text>
                     <text class="clock-date">{{ clockDate }}</text>
-                    <text class="clock-brand">Pentool</text>
+                    <div class="clock-brand-row">
+                        <text class="clock-brand">Pentool</text>
+                        <text class="clock-version">v{{ version }}</text>
+                    </div>
+                    <text class="clock-status">{{ statusText }}</text>
                     <text class="swipe-hint" :style="{ opacity: String(1 - swipeProgress) }">↑ 上滑查看应用</text>
                 </div>
 
@@ -32,8 +38,13 @@
                         <text class="apps-back" @click="goPage(0)">下滑返回</text>
                     </div>
                     <div class="apps-grid">
-                        <div v-for="(app, index) in apps" :key="appsKey + ':' + app.key" class="app-item"
-                            :style="{ animationDelay: (index * 26) + 'ms' }" @click="openApp(app.key)">
+                        <div v-for="(app, index) in apps" :key="appsKey + ':' + app.key"
+                            :class="'app-item' + (pressedKey === app.key ? ' app-item-pressed' : '')"
+                            :style="{ animationDelay: (index * 26) + 'ms' }"
+                            @touchstart.stop="pressStart(app.key)"
+                            @touchend.stop="pressEnd"
+                            @touchcancel.stop="pressEnd"
+                            @click.stop="openApp(app.key)">
                             <div :class="'app-icon ' + app.theme">
                                 <text v-if="app.glyph" class="app-glyph">{{ app.glyph }}</text>
                                 <image v-else class="app-img" :src="app.icon" :width="20" :height="20" />
