@@ -38,9 +38,8 @@ interface GalleryItem {
 const IMAGE_PATTERN = /\.(jpe?g|png|webp|bmp|gif)$/i;
 const MAX_IMAGES = 400;
 // 分批上屏：一次只创建 16 个原生图片视图，避免 200+ 张封面同时请求把解码器打满
-const BATCH_SIZE = 16;
-const BATCH_INTERVAL = 80;
-const COLUMNS = 4;
+const BATCH_SIZE = 24;
+const COLUMNS = 6;
 const GRID_PADDING = 8;
 const CELL_GAP = 4;
 
@@ -69,7 +68,7 @@ const gallery = defineComponent({
         },
 
         cellHeight(): number {
-            return Math.round(this.cellWidth * 0.62);
+            return this.cellWidth;
         },
 
         cellStyle(): any {
@@ -183,7 +182,7 @@ const gallery = defineComponent({
                     showError('该目录下没有图片');
                     return;
                 }
-                this.pumpBatches();
+                this.visibleCount = Math.min(BATCH_SIZE, this.images.length);
             } catch (e) {
                 showError(e as string || '扫描失败');
             } finally {
@@ -192,19 +191,10 @@ const gallery = defineComponent({
             }
         },
 
-        pumpBatches() {
-            this.stopBatch();
-            this.visibleCount = Math.min(BATCH_SIZE, this.images.length);
-            this.$forceUpdate();
+        loadMore() {
             if (this.visibleCount >= this.images.length) { return; }
-
-            this.batchTimer = setTimeout(() => {
-                this.batchTimer = null;
-                if (this.visibleCount >= this.images.length) { return; }
-                this.visibleCount = Math.min(this.visibleCount + BATCH_SIZE, this.images.length);
-                this.$forceUpdate();
-                this.pumpBatches();
-            }, BATCH_INTERVAL) as unknown as number;
+            this.visibleCount = Math.min(this.visibleCount + BATCH_SIZE, this.images.length);
+            this.$forceUpdate();
         },
 
         stopBatch() {

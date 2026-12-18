@@ -2,7 +2,7 @@
 @import url('../../styles/section.less');
 
 .mp {
-    background-color: #07060f;
+    background-color: #080a0c;
     padding: 0;
     display: flex;
     flex-direction: row;
@@ -22,7 +22,7 @@
     top: 0;
     width: 100%;
     height: 100%;
-    background-color: rgba(7, 6, 15, 0.78);
+    background-color: rgba(8, 10, 12, 0.72);
 }
 
 .mp-left {
@@ -38,11 +38,11 @@
 .mp-cover-wrap {
     width: 112px;
     height: 112px;
-    border-radius: 16px;
-    background-color: #171a2b;
+    border-radius: 20px;
+    background-color: #232428;
     overflow: hidden;
     border-width: 1px;
-    border-color: #2c3150;
+    border-color: #2a2a30;
 }
 
 .mp-cover {
@@ -64,7 +64,7 @@
 .mp-source {
     margin-top: 6px;
     font-size: 8px;
-    color: #7b8098;
+    color: #8e918f;
     letter-spacing: 1px;
 }
 
@@ -91,14 +91,14 @@
     padding: 0 8px;
     line-height: 18px;
     font-size: 9px;
-    color: #aab3e0;
-    background-color: #171a2b;
+    color: #a9c7e8;
+    background-color: #232428;
     border-radius: 9px;
 }
 
 .mp-now {
     font-size: 10px;
-    color: #8f96b8;
+    color: #8e918f;
     letter-spacing: 1px;
 }
 
@@ -106,7 +106,7 @@
     flex: 1;
     text-align: right;
     font-size: 9px;
-    color: #5f6480;
+    color: #6e6e73;
 }
 
 .mp-title {
@@ -139,7 +139,7 @@
 
 .mp-track-fill {
     height: 6px;
-    background-color: #57d695;
+    background-color: #d0bcff;
     border-radius: 3px;
 }
 
@@ -164,7 +164,7 @@
 
 .mp-time {
     font-size: 9px;
-    color: #8f96b8;
+    color: #8e918f;
 }
 
 .mp-controls {
@@ -188,16 +188,19 @@
 }
 
 .mp-play-btn {
-    width: 64px;
-    height: 32px;
-    margin-right: 8px;
-    line-height: 32px;
-    text-align: center;
-    font-size: 13px;
-    font-weight: bold;
-    color: #04120a;
-    background-color: #57d695;
-    border-radius: 16px;
+    width: 38px;
+    height: 38px;
+    border-radius: 19px;
+    background-color: #d0bcff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0 8px;
+}
+
+.mp-play-icon {
+    width: 18px;
+    height: 18px;
 }
 
 .mp-play-btn-on {
@@ -215,4 +218,12 @@
     flex: 1;
     font-size: 9px;
     color: #57d695;
+}
+
+.mp-lyric {
+    margin-top: 2px;
+    height: 16px;
+    line-height: 16px;
+    font-size: 10px;
+    color: #d0bcff;
 }

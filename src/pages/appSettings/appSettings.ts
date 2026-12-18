@@ -8,19 +8,20 @@ import { exec } from '../../utils/nativeShell';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from '../../utils/settingsStore';
 import { APP_VERSION } from '../../utils/appInfo';
 import { EMPTY_DEVICE_STATUS, DeviceStatus, formatMb, loadDeviceStatus } from '../../utils/deviceInfo';
-import aiIcon from '../../../images/home/ai.png';
-import appsIcon from '../../../images/home/apps.png';
-import galleryIcon from '../../../images/home/gallery.png';
+import aiIcon from '../../../images/desktop_loli/assis0.png';
+import appsIcon from '../../../images/desktop_loli/tools0.png';
+import galleryIcon from '../../../images/desktop_loli/xc1.png';
 import keyboardIcon from '../../../images/home/keyboard.png';
 import lockIcon from '../../../images/home/lock.png';
-import musicIcon from '../../../images/home/music.png';
-import storageIcon from '../../../images/home/storage.png';
-import transferIcon from '../../../images/home/transfer.png';
-import updateIcon from '../../../images/home/update.png';
-import aboutIcon from '../../../images/home/about.png';
-import fileIcon from '../../../images/home/file.png';
-import settingsIcon from '../../../images/home/settings.png';
-import browserIcon from '../../../images/home/browser.png';
+import musicIcon from '../../../images/desktop_loli/music1.png';
+import storageIcon from '../../../images/desktop_loli/files1.png';
+import transferIcon from '../../../images/desktop_loli/shop2.png';
+import updateIcon from '../../../images/desktop_loli/refresh.png';
+import aboutIcon from '../../../images/desktop_loli/settings1.png';
+import fileIcon from '../../../images/desktop_loli/files1.png';
+import settingsIcon from '../../../images/desktop_loli/settings1.png';
+import browserIcon from '../../../images/desktop_loli/browser1.png';
+import searchIcon from '../../../images/settings/search.png';
 
 export type appSettingsOptions = {};
 
@@ -48,6 +49,7 @@ const appSettings = defineComponent({
                 file: fileIcon,
                 settings: settingsIcon,
                 browser: browserIcon,
+                search: searchIcon,
             },
             searchKeyword: '',
             activeSection: 'info',
@@ -85,6 +87,10 @@ const appSettings = defineComponent({
         viewerBarLabel(): string {
             if (this.viewerBarHideMs <= 0) { return '永久隐藏'; }
             return `${Math.round(this.viewerBarHideMs / 1000)} 秒`;
+        },
+
+        viewerBarAutoHide(): boolean {
+            return this.viewerBarHideMs > 0;
         },
 
         batteryText(): string {
@@ -235,6 +241,25 @@ const appSettings = defineComponent({
                 showSuccess(next <= 0 ? '工具条已永久隐藏' : `工具条将在 ${next / 1000} 秒后隐藏`);
             } catch (e) {
                 showError(`保存失败: ${e}`);
+            }
+        },
+
+        async toggleViewerBarAutoHide() {
+            const next = this.viewerBarHideMs > 0 ? 0 : 2000;
+            try {
+                await saveSettings({ viewerBarHideMs: next });
+                this.viewerBarHideMs = next;
+                this.$forceUpdate();
+            } catch (e) {
+                showError(`保存失败: ${e}`);
+            }
+        },
+
+        togglePasswordLock() {
+            if (this.hasPassword) {
+                this.clearPassword();
+            } else {
+                this.editPassword();
             }
         },
 

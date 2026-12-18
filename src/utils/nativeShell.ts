@@ -58,6 +58,37 @@ function parseEntries(raw: string, base: string): FileEntry[] {
 
 export async function list(path: string): Promise<FileEntry[]> {
     const dir = path || '/';
+    // 优先使用原生 Shell.list（一次 readdir + lstat，图库/文件管理器大目录明显更快）
+    try {
+        await ensureShell();
+        const nativeList = (Shell as any).list;
+        if (typeof nativeList === 'function') {
+            const raw = await nativeList.call(Shell, dir);
+            if (typeof raw === 'string' && raw.trim().charAt(0) === '[') {
+                const arr = JSON.parse(raw);
+                if (Array.isArray(arr)) {
+                    const result: FileEntry[] = [];
+                    arr.forEach((item: any) => {
+                        if (!item || typeof item !== 'object' || !item.name) { return; }
+                        result.push({
+                            name: String(item.name),
+                            path: String(item.path || `${dir.replace(/\/+$/, '')}/${item.name}`),
+                            dir: !!(item.dir || item.is_dir),
+                            size: Number(item.size) || 0,
+                            mtime: Number(item.mtime) || 0,
+                        });
+                    });
+                    result.sort((a, b) => {
+                        if (a.dir !== b.dir) { return a.dir ? -1 : 1; }
+                        return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
+                    });
+                    return result;
+                }
+            }
+        }
+    } catch {
+        // 原生 list 不可用时回退 shell 脚本
+    }
     // 不依赖 stat 的 -c：部分固件没有或参数不同，退回 wc -c 取真实字节数
     const script =
         `cd ${shellQuote(dir)} || exit 1; ` +

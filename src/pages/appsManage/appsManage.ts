@@ -41,6 +41,7 @@ const appsManage = defineComponent({
             registryPath: '',
             loading: false,
             showSystem: false,
+            manageMode: false,
             busy: false,
             busyText: '',
             confirmApp: null as InstalledApp | null,
@@ -49,8 +50,7 @@ const appsManage = defineComponent({
 
     computed: {
         visibleApps(): InstalledApp[] {
-            if (this.showSystem) { return this.apps; }
-            return this.apps.filter((app) => !app.system);
+            return this.apps;
         },
 
         thirdCount(): number {
@@ -97,6 +97,11 @@ const appsManage = defineComponent({
 
         toggleFilter() {
             this.showSystem = !this.showSystem;
+            this.$forceUpdate();
+        },
+
+        toggleManage() {
+            this.manageMode = !this.manageMode;
             this.$forceUpdate();
         },
 

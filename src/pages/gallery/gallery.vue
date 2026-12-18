@@ -30,16 +30,15 @@
                 <text class="gallery-refresh" @click="scan">刷新</text>
             </div>
 
-            <scroller class="gallery-scroll" scroll-direction="vertical" :show-scrollbar="true">
+            <scroller class="gallery-scroll" scroll-direction="vertical" :show-scrollbar="true" @loadmore="loadMore" loadmoreoffset="300">
                 <div class="gallery-grid">
                     <div v-for="(item, index) in visibleImages" :key="item.path" class="gallery-cell"
                         :style="cellStyle" @click="openImage(index)">
-                        <image class="gallery-thumb" :src="item.url" :style="thumbStyle" resize="cover" />
-                        <text class="gallery-name" :style="nameStyle">{{ shortName(item.name) }}</text>
+                        <image class="gallery-thumb" :src="item.url" :style="thumbStyle" resize="cover" quality="60" />
                     </div>
                 </div>
                 <div v-if="images.length && visibleCount < images.length" class="gallery-more">
-                    <text class="gallery-more-text">正在加载 {{ visibleCount }} / {{ images.length }}</text>
+                    <text class="gallery-more-text">上滑加载更多（{{ visibleCount }} / {{ images.length }}）</text>
                 </div>
                 <text v-if="!loading && !images.length" class="gallery-empty">没有找到图片，点击路径换一个目录</text>
             </scroller>

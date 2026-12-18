@@ -2,20 +2,19 @@
 @import url('../../styles/section.less');
 
 .am {
-    background-color: #07060f;
+    background-color: #101013;
     padding: 0;
     display: flex;
     flex-direction: column;
 }
 
 .am-head {
-    height: 24px;
+    height: 28px;
     padding: 0 8px;
     display: flex;
     flex-direction: row;
     align-items: center;
-    border-bottom-width: 1px;
-    border-bottom-color: #151726;
+    background-color: #16161a;
 }
 
 .am-back {
@@ -26,9 +25,9 @@
 
 .am-title {
     margin-right: 8px;
-    font-size: 12px;
+    font-size: 13px;
     font-weight: bold;
-    color: #ffffff;
+    color: #e4e2e6;
 }
 
 .am-count {
@@ -38,20 +37,20 @@
 }
 
 .am-action {
-    height: 18px;
+    height: 21px;
     margin-left: 4px;
-    padding: 0 7px;
-    line-height: 18px;
+    padding: 0 9px;
+    line-height: 21px;
     text-align: center;
     font-size: 10px;
-    color: #aeb6ff;
-    background-color: #151726;
-    border-radius: 6px;
+    color: #a9c7e8;
+    background-color: #232327;
+    border-radius: 11px;
 }
 
 .am-action-primary {
-    color: #ffffff;
-    background-color: #4b4bd0;
+    color: #16293d;
+    background-color: #a9c7e8;
 }
 
 .am-sub {
@@ -278,4 +277,38 @@
 .am-busy-text {
     font-size: 12px;
     color: #d6d9e8;
+}
+
+/* 全部应用：横向滑动的 Loli 风格图标网格 */
+.am-grid-wrap { flex: 1; }
+.am-grid-scroll { flex: 1; padding-left: 6px; padding-right: 6px; }
+.am-grid-inner { flex-direction: row; align-items: center; height: 100%; }
+.am-tile {
+    width: 74px;
+    height: 124px;
+    margin-right: 4px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 14px;
+}
+.am-tile:active { background-color: #1e1e22; }
+.am-tile-icon {
+    width: 54px;
+    height: 54px;
+    border-radius: 15px;
+    background-color: #1e1e22;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+}
+.am-tile-img { width: 54px; height: 54px; }
+.am-tile-glyph { font-size: 22px; font-weight: bold; color: #a9c7e8; }
+.am-tile-name {
+    margin-top: 7px;
+    width: 66px;
+    text-align: center;
+    font-size: 10px;
+    color: #e4e2e6;
+    lines: 1;
+    text-overflow: ellipsis;
 }

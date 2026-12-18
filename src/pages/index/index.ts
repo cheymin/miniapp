@@ -29,7 +29,6 @@ import aiIcon from '../../../images/desktop_loli/assis0.png';
 import galleryIcon from '../../../images/desktop_loli/xc1.png';
 import fileIcon from '../../../images/desktop_loli/files1.png';
 import musicIcon from '../../../images/desktop_loli/music1.png';
-import browserIcon from '../../../images/desktop_loli/browser1.png';
 import terminalIcon from '../../../images/desktop_loli/shell1.png';
 import transferIcon from '../../../images/home/transfer.png';
 import appsIcon from '../../../images/desktop_loli/tools0.png';
@@ -137,7 +136,6 @@ const index = defineComponent({
                 { key: 'gallery', name: '图库', icon: galleryIcon },
                 { key: 'file', name: '文件', icon: fileIcon },
                 { key: 'music', name: '音乐', icon: musicIcon },
-                { key: 'browser', name: '浏览器', icon: browserIcon },
                 { key: 'terminal', name: '终端', icon: terminalIcon },
                 { key: 'transfer', name: '快传', icon: transferIcon },
                 { key: 'appsManage', name: '应用', icon: appsIcon },

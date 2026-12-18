@@ -23,6 +23,7 @@
                 </div>
                 <text class="mp-title" lines="1">{{ name }}</text>
                 <text class="mp-artist" lines="1">{{ artist || '未知歌手' }}</text>
+                <text class="mp-lyric" lines="1">{{ currentLyric || (sourceLabel + ' · 原生音频') }}</text>
 
                 <div class="mp-track-hit" @touchstart="onTrackStart" @touchmove="onTrackMove"
                     @touchend="onTrackEnd" @touchcancel="onTrackEnd">
@@ -38,8 +39,9 @@
 
                 <div class="mp-controls">
                     <text class="mp-side-btn" @click="seekBy(-10000)">-10s</text>
-                    <text :class="'mp-play-btn' + (playing ? ' mp-play-btn-on' : '')"
-                        @click="togglePlay">{{ playButtonText }}</text>
+                    <div class="mp-play-btn" @click="togglePlay">
+                        <image class="mp-play-icon" :src="playing ? pauseIcon : playIcon" resize="contain" />
+                    </div>
                     <text class="mp-side-btn" @click="seekBy(10000)">+10s</text>
                     <text v-if="playError" class="mp-error" lines="1">{{ playError }}</text>
                     <text v-else-if="status" class="mp-status" lines="1">{{ status }}</text>

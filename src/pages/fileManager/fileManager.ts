@@ -269,14 +269,23 @@ const fileManager = defineComponent({
                 this.amrName = String(manifest.appName || manifest.name || item.name);
                 this.amrVersion = String(manifest.version || '-');
 
-                const icon = String(manifest.icon || 'app_icon.png');
-                if (icon && icon.indexOf('..') < 0 && icon.charAt(0) !== '/') {
-                    const temp = `/tmp/cheymin-amr-icon-${Date.now()}.png`;
+                const iconCandidates: string[] = [];
+                const rawIcon = String(manifest.icon || '').trim();
+                if (rawIcon && rawIcon.indexOf('..') < 0 && rawIcon.charAt(0) !== '/') {
+                    iconCandidates.push(rawIcon);
+                }
+                if (iconCandidates.indexOf('app_icon.png') < 0) { iconCandidates.push('app_icon.png'); }
+                const iconDir = '/userdisk/.cheymin/amr_icons';
+                await exec(`mkdir -p ${shellQuote(iconDir)}`);
+                for (const icon of iconCandidates) {
+                    const temp = `${iconDir}/preview-${Date.now()}.png`;
                     await exec(`unzip -p ${shellQuote(item.path)} ${shellQuote(icon)} > ${shellQuote(temp)} 2>/dev/null`);
                     const sizeRaw = await exec(`stat -c '%s' ${shellQuote(temp)} 2>/dev/null`);
                     if (Number((sizeRaw || '').trim()) > 0) {
                         this.amrIcon = normalizeImageUrl(temp);
+                        break;
                     }
+                    await exec(`rm -f ${shellQuote(temp)} 2>/dev/null; true`);
                 }
             } catch (e) {
                 showError(String(e || '解析安装包失败'));

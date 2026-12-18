@@ -9,7 +9,7 @@
                     </div>
 
                     <div class="search-bar" @click="editSearch">
-                        <text class="search-icon-txt">⌕</text>
+                        <image class="search-icon" :src="icons.search" resize="contain"></image>
                         <text class="search-text" lines="1">{{ searchKeyword || '搜索软件设置项' }}</text>
                         <text v-if="searchKeyword" class="search-clear" @click.stop="clearSearch">清除</text>
                     </div>
@@ -115,8 +115,9 @@
                                     <text class="item-title">应用锁</text>
                                     <text class="item-subtitle">{{ hasPassword ? '已开启，启动时需要密码' : '未设置启动密码' }}</text>
                                 </div>
-                                <text class="item-value">{{ hasPassword ? '修改' : '设置' }}</text>
-                                <text class="arrow">›</text>
+                                <div class="toggle" :style="{ backgroundColor: hasPassword ? '#7c3aed' : '#232428' }" @click.stop="togglePasswordLock">
+                                    <div class="toggle-thumb" :style="{ transform: hasPassword ? 'translateX(13px)' : 'translateX(0px)' }"></div>
+                                </div>
                             </div>
                             <div v-if="hasPassword" class="divider"></div>
                             <div v-if="hasPassword" class="item" @click="clearPassword">
@@ -195,11 +196,22 @@
                                 <text class="arrow">›</text>
                             </div>
                             <div class="divider"></div>
+                            <div class="item" @click="toggleViewerBarAutoHide">
+                                <div class="icon-box" :style="{ backgroundColor: '#5856d6' }"><image class="icon-img" :src="icons.settings" /></div>
+                                <div class="item-body">
+                                    <text class="item-title">工具条自动隐藏</text>
+                                    <text class="item-subtitle">无操作后自动隐藏查看器工具条</text>
+                                </div>
+                                <div class="toggle" :style="{ backgroundColor: viewerBarAutoHide ? '#7c3aed' : '#232428' }">
+                                    <div class="toggle-thumb" :style="{ transform: viewerBarAutoHide ? 'translateX(13px)' : 'translateX(0px)' }"></div>
+                                </div>
+                            </div>
+                            <div class="divider"></div>
                             <div class="item" @click="cycleViewerBar">
                                 <div class="icon-box" :style="{ backgroundColor: '#5856d6' }"><image class="icon-img" :src="icons.settings" /></div>
                                 <div class="item-body">
-                                    <text class="item-title">查看器工具条</text>
-                                    <text class="item-subtitle">无操作后自动隐藏</text>
+                                    <text class="item-title">自动隐藏时间</text>
+                                    <text class="item-subtitle">点击切换隐藏时间或永久隐藏</text>
                                 </div>
                                 <text class="item-value">{{ viewerBarLabel }}</text>
                                 <text class="arrow">›</text>
@@ -212,7 +224,7 @@
                                     <text class="item-subtitle">关闭后只能用右侧按钮翻页</text>
                                 </div>
                                 <div class="toggle" :style="{ backgroundColor: viewerSwipe ? '#7c3aed' : '#232428' }">
-                                    <div class="toggle-thumb" :style="{ transform: viewerSwipe ? 'translateX(11px)' : 'translateX(0px)' }"></div>
+                                    <div class="toggle-thumb" :style="{ transform: viewerSwipe ? 'translateX(13px)' : 'translateX(0px)' }"></div>
                                 </div>
                             </div>
                         </div>
@@ -236,10 +248,11 @@
                                 <div class="icon-box" :style="{ backgroundColor: '#ff6b00' }"><image class="icon-img" :src="icons.music" /></div>
                                 <div class="item-body">
                                     <text class="item-title">默认音源</text>
-                                    <text class="item-subtitle">点击切换网易云 / 歌曲海</text>
+                                    <text class="item-subtitle">开启歌曲海，关闭网易云</text>
                                 </div>
-                                <text class="item-value">{{ musicSourceLabel }}</text>
-                                <text class="arrow">›</text>
+                                <div class="toggle" :style="{ backgroundColor: musicSource === 'gqh' ? '#7c3aed' : '#232428' }">
+                                    <div class="toggle-thumb" :style="{ transform: musicSource === 'gqh' ? 'translateX(13px)' : 'translateX(0px)' }"></div>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -311,10 +324,11 @@
                                 <div class="icon-box" :style="{ backgroundColor: '#5856d6' }"><image class="icon-img" :src="icons.keyboard" /></div>
                                 <div class="item-body">
                                     <text class="item-title">输入键盘</text>
-                                    <text class="item-subtitle">系统键盘与自带键盘切换</text>
+                                    <text class="item-subtitle">开启自带键盘，关闭系统键盘</text>
                                 </div>
-                                <text class="item-value">{{ keyboardLabel }}</text>
-                                <text class="arrow">›</text>
+                                <div class="toggle" :style="{ backgroundColor: keyboardMode === 'builtin' ? '#7c3aed' : '#232428' }">
+                                    <div class="toggle-thumb" :style="{ transform: keyboardMode === 'builtin' ? 'translateX(13px)' : 'translateX(0px)' }"></div>
+                                </div>
                             </div>
                         </div>
                     </div>

@@ -2,7 +2,7 @@
   "name": "pentool",
   "appName": "Pentool",
   "appid": "8001749644971194",
-  "version": "3.8.0",
+  "version": "3.9.0",
   "description": "Pentool 工具箱",
   "icon": "app_icon.png",
   "quickjs": {

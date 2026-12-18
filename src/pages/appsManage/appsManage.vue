@@ -19,23 +19,34 @@
 
 <template>
     <div>
-        <div class="container am">
+        <div class="am">
             <div class="am-head">
                 <text class="am-back" @click="goBack">返回</text>
-                <text class="am-title">应用管理</text>
-                <text class="am-count">{{ summary }}</text>
-                <text class="am-action" @click="toggleFilter">{{ showSystem ? '全部' : '三方' }}</text>
+                <text class="am-title">全部应用</text>
+                <text class="am-count">{{ apps.length }} 个</text>
+                <text class="am-action" @click="toggleManage">{{ manageMode ? '完成' : '管理' }}</text>
                 <text class="am-action" @click="load()">刷新</text>
                 <text class="am-action am-action-primary" @click="installPackage">安装</text>
             </div>
 
-            <div class="am-sub">
-                <text class="am-path">{{ registryPath || '扫描安装目录' }}</text>
-                <text class="am-hint">桌面开关重启后生效</text>
+            <div v-if="!manageMode" class="am-grid-wrap">
+                <scroller class="am-grid-scroll" scroll-direction="horizontal" show-scrollbar="false" over-scroll="120" over-fling="120">
+                    <div class="am-grid-inner">
+                        <div v-for="app in apps" :key="app.appid" class="am-tile" @click="launch(app)">
+                            <div class="am-tile-icon">
+                                <image v-if="app.icon" class="am-tile-img" :src="iconUrl(app)" resize="cover"></image>
+                                <text v-else class="am-tile-glyph">{{ glyph(app) }}</text>
+                            </div>
+                            <text class="am-tile-name" lines="1">{{ app.name }}</text>
+                        </div>
+                        <text v-if="loading" class="am-empty">读取中…</text>
+                        <text v-else-if="!apps.length" class="am-empty">没有读取到已安装应用</text>
+                    </div>
+                </scroller>
             </div>
 
-            <scroller class="am-list" scroll-direction="vertical" :show-scrollbar="true">
-                <div v-for="app in visibleApps" :key="app.appid" class="am-row">
+            <scroller v-else class="am-list" scroll-direction="vertical" show-scrollbar="false">
+                <div v-for="app in apps" :key="app.appid" class="am-row">
                     <div :class="'am-icon ' + iconTheme(app)">
                         <text class="am-icon-text">{{ glyph(app) }}</text>
                         <image v-if="app.icon" class="am-icon-img am-icon-overlay" :src="iconUrl(app)"
@@ -56,9 +67,7 @@
                 </div>
 
                 <text v-if="loading" class="am-empty">读取中…</text>
-                <text v-else-if="!visibleApps.length" class="am-empty">
-                    {{ apps.length ? '没有第三方应用，点右上角切换到全部' : '没有读取到已安装应用' }}
-                </text>
+                <text v-else-if="!apps.length" class="am-empty">没有读取到已安装应用</text>
             </scroller>
         </div>
 

@@ -8,7 +8,10 @@ import { exec, shellQuote, statPath } from '../../utils/nativeShell';
 import { withTimeout } from '../../utils/async';
 import { getCachedScreenSize } from '../../utils/device';
 import { songDownloadUrl } from '../../utils/musicApi';
-import { ensureLocalAudio, readMusicState, writeMusicState } from '../../utils/musicPlayback';
+import { ensureLocalAudio, loadLyricsFor, readMusicState, writeMusicState } from '../../utils/musicPlayback';
+import type { LyricLine } from '../../utils/musicApi';
+import playIcon from '../../../images/play/bf.png';
+import pauseIcon from '../../../images/play/zt.png';
 import type { MusicSource, Song } from '../../utils/musicApi';
 
 export type musicPlayerOptions = {
@@ -57,6 +60,10 @@ const musicPlayer = defineComponent({
 
             dragging: false,
             dragPosition: 0,
+            playIcon,
+            pauseIcon,
+            lyrics: [] as LyricLine[],
+            lyricIndex: 0,
         };
     },
 
@@ -95,6 +102,12 @@ const musicPlayer = defineComponent({
             return '播放';
         },
 
+        currentLyric(): string {
+            if (!this.lyrics.length) { return ''; }
+            const line = this.lyrics[this.lyricIndex];
+            return line ? line.text : '';
+        },
+
         song(): Song {
             return {
                 id: this.id,
@@ -119,6 +132,7 @@ const musicPlayer = defineComponent({
         this.pic = String(options.pic || '');
         this.duration = Number(options.duration) || 0;
         this.playDuration = this.duration > 0 ? Math.round(this.duration * 1000) : 0;
+        if (this.id) { this.loadLyrics(); }
         if (!this.id) {
             readMusicState().then((state) => {
                 if (!state.song) { return; }
@@ -148,6 +162,7 @@ const musicPlayer = defineComponent({
                         }
                     }
                 } catch { /* 忽略 */ }
+                this.loadLyrics();
                 this.$forceUpdate();
                 if (this.playing || this.playPaused) { this.startTimer(); }
             }).catch(() => undefined);
@@ -220,6 +235,25 @@ const musicPlayer = defineComponent({
             return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
         },
 
+        async loadLyrics() {
+            this.lyrics = [];
+            this.lyricIndex = 0;
+            const lines = await loadLyricsFor(this.song);
+            this.lyrics = lines;
+            this.updateLyricIndex();
+            this.$forceUpdate();
+        },
+
+        updateLyricIndex() {
+            if (!this.lyrics.length) { return; }
+            const seconds = this.playPosition / 1000;
+            let idx = 0;
+            for (let i = 0; i < this.lyrics.length; i++) {
+                if (this.lyrics[i].time <= seconds + 0.2) { idx = i; } else { break; }
+            }
+            this.lyricIndex = idx;
+        },
+
         stopTimer() {
             if (this.playTimer !== null) {
                 clearInterval(this.playTimer);
@@ -258,6 +292,7 @@ const musicPlayer = defineComponent({
                     } else if (this.playing && !info.playing && !info.paused) {
                         this.playing = false;
                     }
+                    this.updateLyricIndex();
                 } catch {
                     // 忽略轮询异常
                 }
