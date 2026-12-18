@@ -56,6 +56,7 @@ const appSettings = defineComponent({
             viewerSwipe: DEFAULT_SETTINGS.viewerSwipe,
             transferPort: DEFAULT_SETTINGS.transferPort,
             transferRoot: DEFAULT_SETTINGS.transferRoot,
+            webuiPort: DEFAULT_SETTINGS.webuiPort,
             keyboardMode: DEFAULT_SETTINGS.keyboardMode as 'system' | 'builtin',
             musicDownloadDir: DEFAULT_SETTINGS.musicDownloadDir,
             musicSource: DEFAULT_SETTINGS.musicSource as 'netease' | 'gqh',
@@ -71,6 +72,7 @@ const appSettings = defineComponent({
                 { id: 'gallery', title: '图库与图片', subtitle: '目录与查看器', icon: galleryIcon, keywords: '图库 图片 默认目录 查看器 工具条 自动隐藏 滑动 切换' },
                 { id: 'music', title: '音乐', subtitle: '下载目录与音源', icon: musicIcon, keywords: '音乐 下载 目录 音源 网易云 歌曲海' },
                 { id: 'transfer', title: '文件快传', subtitle: '局域网共享与网页', icon: transferIcon, keywords: '快传 局域网 共享 目录 端口 网页 上传 下载' },
+                { id: 'webui', title: 'WebUI', subtitle: '局域网网页版应用', icon: browserIcon, keywords: 'webui 网页 局域网 7890 ai 对话' },
                 { id: 'input', title: '输入', subtitle: '键盘与输入法', icon: keyboardIcon, keywords: '输入 键盘 系统 自带 拼音 中文 英文' },
                 { id: 'storage', title: '存储', subtitle: '缓存与清理', icon: storageIcon, keywords: '存储 清理 缓存 空间 删除' },
                 { id: 'update', title: '软件更新', subtitle: '版本与安装包', icon: updateIcon, keywords: '更新 版本 软件 检查 安装包 github 升级' },
@@ -178,6 +180,7 @@ const appSettings = defineComponent({
             this.viewerSwipe = settings.viewerSwipe;
             this.transferPort = settings.transferPort;
             this.transferRoot = settings.transferRoot;
+            this.webuiPort = settings.webuiPort;
             this.keyboardMode = settings.keyboardMode;
             this.musicDownloadDir = settings.musicDownloadDir;
             this.musicSource = settings.musicSource;
@@ -392,6 +395,40 @@ const appSettings = defineComponent({
             }).catch((e) => {
                 showError(`清理失败: ${e}`);
             });
+        },
+
+        bgFor(id: string): string {
+            const map: Record<string, string> = {
+                info: '#1677ff', appearance: '#ff9500', security: '#e0554d', ai: '#7c3aed',
+                gallery: '#ff9500', music: '#e0554d', transfer: '#1677ff', webui: '#34c759',
+                input: '#5856d6', storage: '#ff2d55', update: '#ff9500', about: '#5856d6'
+            };
+            return map[id] || '#4f378b';
+        },
+
+        openWebUI() {
+            $falcon.navTo('webui', {});
+        },
+
+        editWebuiPort() {
+            openSystemInput(
+                () => String(this.webuiPort),
+                async (value) => {
+                    const port = Number(value.trim());
+                    if (!Number.isFinite(port)) { return; }
+                    try {
+                        await saveSettings({ webuiPort: port });
+                        this.webuiPort = port;
+                        showSuccess('WebUI 默认端口已保存');
+                    } catch (e) {
+                        showError(`保存失败: ${e}`);
+                    }
+                },
+                (value) => {
+                    const port = Number(value.trim());
+                    if (!Number.isFinite(port) || port < 1024 || port > 65535) { return '端口范围 1024-65535'; }
+                }
+            );
         },
 
         openAbout() {

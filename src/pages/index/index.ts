@@ -53,6 +53,10 @@ const index = defineComponent({
             startupFadeTimer: null as number | null,
 
             page: 0,
+            sliderIndex: 0,
+            lockDesktop: false,
+            startupCoverOpacity: 1,
+            startupIconScale: 1,
             screenWidth: screen.width,
             screenHeight: screen.height,
             // 0 = 桌面主屏，-screenHeight = 第二屏
@@ -142,6 +146,16 @@ const index = defineComponent({
                 parts.push(this.device.model);
             }
             return parts.join(' · ') || 'Pentool 工具箱';
+        },
+
+        desktopMessages(): any[] {
+            return [
+                { title: '设备状态', desc: this.statusDesc, time: this.batteryLabel, icon: 'P', color: '#4f378b', app: 'appSettings' },
+                { title: 'AI 助手', desc: '对话、模型与 API 设置', time: 'AI', icon: 'A', color: '#1677ff', app: 'ai' },
+                { title: 'WebUI', desc: '局域网网页版 Pentool', time: '7890', icon: 'W', color: '#34c759', app: 'webui' },
+                { title: '文件快传', desc: '局域网共享与上传下载', time: '快传', icon: 'F', color: '#ff9500', app: 'transfer' },
+                { title: '音乐', desc: '网易云 / 歌曲海', time: '音乐', icon: 'M', color: '#e0554d', app: 'music' },
+            ];
         },
     },
 
@@ -380,6 +394,18 @@ const index = defineComponent({
             }
         },
 
+        onSliderChange(event: any): void {
+            const current = event && event.current !== undefined ? Number(event.current) : 0;
+            if (Number.isFinite(current)) {
+                this.sliderIndex = current;
+            }
+            this.$forceUpdate();
+        },
+
+        handleMessageClick(msg: any): void {
+            if (msg && msg.app) { this.openApp(msg.app); }
+        },
+
         openApp(key: string) {
             switch (key) {
                 case 'webui':
@@ -419,6 +445,7 @@ const index = defineComponent({
                     $falcon.navTo('update', {});
                     break;
                 case 'settings':
+                case 'appSettings':
                     $falcon.navTo('appSettings', {});
                     break;
             }
