@@ -1,13 +1,12 @@
 <template>
     <div v-if="isVisible" class="toast-mask" @click="onToastClick">
-        <div :class="'toast-dialog toast-' + type" @click.stop>
-            <div class="toast-head">
-                <text :class="'toast-badge toast-badge-' + type">{{ badge }}</text>
-                <text class="toast-title">{{ title }}</text>
-            </div>
+        <div class="toast-dialog" @click.stop>
+            <text class="toast-title">{{ title }}</text>
             <text class="toast-text">{{ message }}</text>
             <div class="toast-actions">
-                <text class="toast-btn" @click.stop="onToastClick">确定</text>
+                <div class="toast-btn" @click.stop="onToastClick">
+                    <text class="toast-btn-text">知道了</text>
+                </div>
             </div>
         </div>
     </div>
@@ -22,7 +21,7 @@
     bottom: 0;
     width: 560px;
     height: 170px;
-    background-color: rgba(0, 0, 0, 0.62);
+    background-color: rgba(0, 0, 0, 0.6);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -30,81 +29,52 @@
 }
 
 .toast-dialog {
-    width: 300px;
+    width: 340px;
     max-height: 150px;
-    padding: 10px 12px;
-    background-color: #1c1c1e;
-    border-width: 1px;
-    border-color: #3a3a3c;
-    border-radius: 14px;
+    background-color: #2a2a2e;
+    border-radius: 28px;
+    padding: 16px 20px;
     display: flex;
     flex-direction: column;
 }
 
-.toast-head {
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-}
-
-.toast-badge {
-    height: 18px;
-    line-height: 18px;
-    padding: 0 7px;
-    margin-right: 6px;
-    font-size: 9px;
-    font-weight: bold;
-    border-radius: 6px;
-    color: #ffffff;
-    background-color: #0a84ff;
-}
-
-.toast-badge-success {
-    background-color: #34c759;
-}
-
-.toast-badge-error {
-    background-color: #ff453a;
-}
-
-.toast-badge-warning {
-    background-color: #ff9f0a;
-}
-
-.toast-badge-info {
-    background-color: #0a84ff;
-}
-
 .toast-title {
-    font-size: 13px;
+    color: #e4e2e6;
+    font-size: 16px;
     font-weight: bold;
-    color: #f5f5f7;
 }
 
 .toast-text {
-    margin-top: 6px;
-    font-size: 11px;
-    line-height: 17px;
-    color: #c7c7cc;
+    color: #bfc1c6;
+    font-size: 12px;
+    line-height: 18px;
+    margin-top: 8px;
 }
 
 .toast-actions {
-    margin-top: 8px;
-    display: flex;
     flex-direction: row;
     justify-content: flex-end;
+    margin-top: 10px;
 }
 
 .toast-btn {
-    height: 24px;
-    padding: 0 16px;
-    line-height: 24px;
-    text-align: center;
-    font-size: 11px;
+    height: 32px;
+    border-radius: 16px;
+    padding-left: 16px;
+    padding-right: 16px;
+    align-items: center;
+    justify-content: center;
+    background-color: transparent;
+}
+
+.toast-btn:active {
+    background-color: #333338;
+}
+
+.toast-btn-text {
+    color: #a9c7e8;
+    font-size: 12px;
     font-weight: bold;
-    color: #ffffff;
-    background-color: #0a84ff;
-    border-radius: 8px;
 }
 </style>
 

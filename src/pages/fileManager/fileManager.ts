@@ -36,6 +36,24 @@ import {
     shellQuote,
 } from '../../utils/nativeShell';
 
+import icBack from '../../../images/files/files_ic2_back.png';
+import icRefresh from '../../../images/files/files_ic2_refresh.png';
+import icUp from '../../../images/files/files_ic2_up.png';
+import icHome from '../../../images/files/files_ic2_home.png';
+import icPlay from '../../../images/files/files_ic2_play.png';
+import icEdit from '../../../images/files/files_ic2_edit.png';
+import icCopy from '../../../images/files/files_ic2_copy.png';
+import icDel from '../../../images/files/files_ic2_del.png';
+import icClose from '../../../images/files/files_ic2_close.png';
+import icFolderPlus from '../../../images/files/files_ic2_folder_plus.png';
+import icPaste from '../../../images/files/files_ic2_paste.png';
+import icTagFolder from '../../../images/files/files_ic2_tag_folder.png';
+import icTagDoc from '../../../images/files/files_ic2_tag_doc.png';
+import icTagImg from '../../../images/files/files_ic2_tag_img.png';
+import icTagVideo from '../../../images/files/files_ic2_tag_video.png';
+import icTagArm from '../../../images/files/files_ic2_tag_arm.png';
+import icTagFile from '../../../images/files/files_ic2_tag_file.png';
+
 export type fileManagerOptions = {
     path?: string;
 };
@@ -104,6 +122,24 @@ const fileManager = defineComponent({
     methods: {
         rowClass(item: FileEntry): string {
             return this.selected && this.selected.path === item.path ? ' fm-row-active' : '';
+        },
+
+        icn(name: string): string {
+            const map: Record<string, string> = {
+                back: icBack, refresh: icRefresh, up: icUp, home: icHome,
+                play: icPlay, edit: icEdit, copy: icCopy, del: icDel,
+                close: icClose, folderPlus: icFolderPlus, paste: icPaste,
+            };
+            return map[name] || icTagFile;
+        },
+
+        getTagIcon(item: FileEntry): string {
+            if (item.dir) { return icTagFolder; }
+            if (AMR_PATTERN.test(item.name)) { return icTagArm; }
+            if (IMAGE_PATTERN.test(item.name)) { return icTagImg; }
+            if (VIDEO_PATTERN.test(item.name)) { return icTagVideo; }
+            if (TEXT_PATTERN.test(item.name)) { return icTagDoc; }
+            return icTagFile;
         },
 
         formatSize(size: number): string {

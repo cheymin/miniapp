@@ -1,227 +1,174 @@
-@import url('../../styles/section.less');
-
-.fm {
-    padding: 4px 8px;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
+/* 文件管理器：移植 LoliAPP files.vue 的 Material 3 深色超宽矮屏样式 */
+.app {
+    width: 100%;
+    height: 100%;
+    background-color: #101013;
+    overflow: hidden;
 }
 
-.fm-top {
-    height: 28px;
-    display: flex;
+.path-row {
     flex-direction: row;
     align-items: center;
-    gap: 6px;
+    height: 32px;
+    margin-top: 6px;
+    padding-left: 10px;
+    padding-right: 10px;
 }
 
-.fm-path {
-    flex: 1;
+.nav-ic-btn {
+    width: 28px;
     height: 28px;
-    line-height: 28px;
-    padding: 0 10px;
-    background-color: #15171c;
-    color: #ffffff;
-    font-size: 15px;
-    border-radius: 10px;
-}
-
-.fm-toolbar {
-    height: 24px;
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    gap: 5px;
-}
-
-.fm-btn {
-    height: 24px;
-    line-height: 24px;
-    padding: 0 9px;
-    font-size: 13px;
-    text-align: center;
     border-radius: 8px;
-    background-color: #2a2d33;
-    color: #ffffff;
+    justify-content: center;
+    align-items: center;
+    margin-right: 6px;
 }
+.nav-ic-btn:active { background-color: #2f2f36; }
+.nav-ic { width: 16px; height: 16px; }
 
-.fm-btn-danger {
-    background-color: #d73a49;
-}
-
-.fm-list {
+.path-box {
     flex: 1;
-    background-color: #0b0c10;
-    border-radius: 10px;
-    padding: 2px 4px;
+    height: 32px;
+    background-color: #232327;
+    border-radius: 8px;
+    justify-content: center;
+    padding-left: 12px;
+    padding-right: 12px;
+    margin-right: 6px;
 }
+.path-txt { color: #e4e2e6; font-size: 12px; lines: 1; text-overflow: ellipsis; font-family: monospace; }
 
-.fm-row {
-    height: 26px;
-    display: flex;
+.file-scroller { flex: 1; margin-top: 6px; padding-left: 10px; padding-right: 10px; }
+.file-item {
     flex-direction: row;
     align-items: center;
-    gap: 8px;
-    padding: 0 6px;
-    border-radius: 7px;
+    height: 30px;
+    padding-left: 10px;
+    padding-right: 14px;
+    border-radius: 10px;
+    margin-bottom: 2px;
 }
+.file-item:active { background-color: #1e1e22; }
+.file-selected { background-color: #38414c; }
 
-.fm-row-active {
-    background-color: #23304a;
+.tag-ic { width: 18px; height: 18px; margin-right: 10px; }
+.file-name { color: #e4e2e6; font-size: 13px; flex: 1; lines: 1; text-overflow: ellipsis; }
+.text-selected { color: #d9e2ec; font-weight: bold; }
+.file-size { color: #9a9aa0; font-size: 11px; width: 70px; text-align: right; font-family: monospace; }
+.fm-empty { color: #6e6e73; font-size: 12px; padding: 16px; text-align: center; }
+
+.dock {
+    flex-direction: row;
+    align-items: center;
+    height: 50px;
+    background-color: #16161a;
+    padding-left: 12px;
+    padding-right: 10px;
 }
-
-.fm-badge {
-    width: 22px;
-    height: 18px;
-    line-height: 18px;
-    text-align: center;
-    font-size: 11px;
-    border-radius: 5px;
-    color: #ffffff;
+.dock-actions { flex: 1; height: 32px; }
+.dock-actions-inner { flex-direction: row; align-items: center; }
+.dock-actions-static { flex-direction: row; align-items: center; }
+.dock-btn {
+    flex-direction: row;
+    height: 32px;
+    border-radius: 16px;
+    border-width: 1px;
+    border-color: #4a4d52;
+    background-color: transparent;
+    justify-content: center;
+    align-items: center;
+    padding-left: 14px;
+    padding-right: 14px;
+    margin-right: 8px;
 }
+.dock-btn:active { background-color: #232327; }
+.dock-btn-txt { color: #a9c7e8; font-size: 12px; font-weight: bold; lines: 1; }
+.dock-ic { width: 15px; height: 15px; margin-right: 5px; }
+.dock-btn-txt-dark { color: #16293d; }
+.dock-btn-primary { background-color: #a9c7e8; border-color: transparent; }
+.dock-btn-primary:active { background-color: #d9e2ec; }
+.dock-btn-tonal { background-color: #38414c; border-color: transparent; }
+.dock-btn-tonal:active { background-color: #4a5563; }
+.dock-btn-txt-light { color: #d9e2ec; }
+.dock-btn-red { background-color: #4d201b; border-color: transparent; }
+.dock-btn-red:active { background-color: #7a2822; }
+.red-text { color: #f2a9a3; }
+.btn-disabled { opacity: 0.35; }
+.text-disabled { color: #6e6e73; }
 
-.fm-badge-dir {
-    background-color: #007acc;
-}
-
-.fm-badge-file {
-    background-color: #3a3f47;
-}
-
-.fm-name {
-    flex: 1;
-    font-size: 15px;
-    color: #ffffff;
-}
-
-.fm-size {
-    font-size: 12px;
-    color: #8a8f98;
-}
-
-.fm-empty {
-    font-size: 14px;
-    color: #8a8f98;
-    padding: 12px;
-    text-align: center;
-}
-
-.fm-mask {
+/* M3 对话框：28px 圆角 + 右对齐文字按钮 */
+.confirm-mask {
     position: absolute;
     left: 0;
-    top: 0;
     right: 0;
+    top: 0;
     bottom: 0;
-    background-color: rgba(0, 0, 0, 0.65);
-    display: flex;
+    background-color: rgba(0, 0, 0, 0.6);
     align-items: center;
     justify-content: center;
 }
-
-.fm-dialog {
-    width: 420px;
-    height: 140px;
-    background-color: #15171c;
-    border-radius: 14px;
-    padding: 8px 12px;
+.confirm-box {
+    width: 340px;
+    max-height: 154px;
+    background-color: #2a2a2e;
+    border-radius: 28px;
+    padding: 16px 20px;
     display: flex;
     flex-direction: column;
-    gap: 6px;
 }
-
-.fm-dialog-small {
-    height: 104px;
-    width: 320px;
+.confirm-box-wide {
+    width: 430px;
+    height: 150px;
 }
-
-.fm-dialog-title {
-    font-size: 16px;
-    color: #ffffff;
-}
-
-.fm-dialog-text {
-    flex: 1;
-    font-size: 14px;
-    color: #d7dae0;
-}
-
-.fm-dialog-actions {
+.confirm-title { color: #e4e2e6; font-size: 16px; font-weight: bold; }
+.confirm-msg { color: #bfc1c6; font-size: 12px; margin-top: 8px; lines: 2; text-overflow: ellipsis; }
+.confirm-actions {
     flex-direction: row;
     justify-content: flex-end;
-    gap: 8px;
+    align-items: center;
+    margin-top: 10px;
 }
-
-.fm-dialog-btn {
-    align-self: flex-end;
+.confirm-btn {
+    height: 32px;
+    border-radius: 16px;
+    padding-left: 16px;
+    padding-right: 16px;
+    background-color: transparent;
+    align-items: center;
+    justify-content: center;
+    margin-left: 6px;
 }
+.confirm-btn:active { background-color: #333338; }
+.confirm-btn-danger:active { background-color: rgba(122, 40, 34, 0.35); }
+.confirm-btn-text { color: #a9c7e8; font-size: 12px; font-weight: bold; }
+.confirm-btn-primary-text { color: #a9c7e8; }
+.confirm-btn-danger-text { color: #f2a9a3; }
 
 .fm-preview {
     flex: 1;
-    background-color: #0b0c10;
-    border-radius: 8px;
-    padding: 4px 6px;
+    margin-top: 8px;
+    background-color: #1e1e22;
+    border-radius: 12px;
+    padding: 6px 10px;
 }
-
-.fm-preview-text {
-    font-size: 12px;
-    color: #c9ced6;
-    line-height: 18px;
-}
-
-.fm-btn-primary {
-    background-color: #4b4bd0;
-}
-
-.fm-amr {
-    width: 360px;
-    height: 150px;
-}
+.fm-preview-text { color: #bfc1c6; font-size: 11px; line-height: 17px; font-family: monospace; }
+.fm-archive-row { color: #bfc1c6; font-size: 11px; line-height: 17px; font-family: monospace; }
 
 .fm-amr-body {
     flex: 1;
-    display: flex;
     flex-direction: row;
     align-items: center;
+    margin-top: 6px;
 }
-
 .fm-amr-icon {
     width: 42px;
     height: 42px;
     margin-right: 10px;
-    border-radius: 10px;
-    background-color: #0b0c10;
+    border-radius: 12px;
+    background-color: #1e1e22;
 }
-
-.fm-amr-icon-empty {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-
-.fm-amr-icon-text {
-    font-size: 18px;
-    color: #8a8f98;
-}
-
-.fm-amr-info {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-}
-
-.fm-amr-name {
-    font-size: 15px;
-    color: #ffffff;
-}
-
-.fm-amr-line {
-    margin-top: 2px;
-    font-size: 12px;
-    color: #8a8f98;
-}
-
-.fm-archive-row {
-    font-size: 12px;
-    color: #c9ced6;
-    line-height: 17px;
-}
+.fm-amr-icon-empty { align-items: center; justify-content: center; }
+.fm-amr-icon-text { font-size: 18px; color: #9a9aa0; }
+.fm-amr-info { flex: 1; flex-direction: column; }
+.fm-amr-name { font-size: 13px; color: #e4e2e6; }
+.fm-amr-line { margin-top: 2px; font-size: 11px; color: #9a9aa0; }
