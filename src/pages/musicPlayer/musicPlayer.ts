@@ -8,6 +8,7 @@ import { exec, shellQuote, statPath } from '../../utils/nativeShell';
 import { withTimeout } from '../../utils/async';
 import { getCachedScreenSize } from '../../utils/device';
 import { songDownloadUrl } from '../../utils/musicApi';
+import { ensureLocalAudio, readMusicState, writeMusicState } from '../../utils/musicPlayback';
 import type { MusicSource, Song } from '../../utils/musicApi';
 
 export type musicPlayerOptions = {
@@ -19,13 +20,6 @@ export type musicPlayerOptions = {
     pic?: string;
     duration?: number;
 };
-
-function detectExt(url: string): string {
-    const match = /\.([a-z0-9]{2,5})(?:[?#]|$)/i.exec(String(url || ''));
-    if (!match) { return 'mp3'; }
-    const ext = match[1].toLowerCase();
-    return /^(mp3|flac|m4a|aac|wav|ogg|opus)$/.test(ext) ? ext : 'mp3';
-}
 
 const musicPlayer = defineComponent({
     data() {
@@ -56,6 +50,10 @@ const musicPlayer = defineComponent({
             playError: '',
             status: '',
             playTimer: null as number | null,
+            queue: [] as Song[],
+            queueIdx: -1,
+            playMode: 'order' as 'order' | 'loop' | 'single',
+            speed: 1,
 
             dragging: false,
             dragPosition: 0,
@@ -121,23 +119,76 @@ const musicPlayer = defineComponent({
         this.pic = String(options.pic || '');
         this.duration = Number(options.duration) || 0;
         this.playDuration = this.duration > 0 ? Math.round(this.duration * 1000) : 0;
+        if (!this.id) {
+            readMusicState().then((state) => {
+                if (!state.song) { return; }
+                this.id = state.song.id;
+                this.source = state.song.source;
+                this.name = state.song.name;
+                this.artist = state.song.artist;
+                this.album = state.song.album;
+                this.pic = state.song.pic;
+                this.duration = state.song.duration;
+                this.queue = state.queue;
+                this.queueIdx = state.queueIndex;
+                this.playMode = state.playMode;
+                this.speed = state.speed;
+                this.playLocalPath = state.localPath;
+                this.playUrl = state.url;
+                this.playPosition = state.position;
+                this.playDuration = state.duration || (this.duration > 0 ? Math.round(this.duration * 1000) : 0);
+                try {
+                    if (Player && Player.info) {
+                        const info = Player.info();
+                        if (info) {
+                            this.playing = !!info.playing;
+                            this.playPaused = !!info.paused;
+                            if (Number(info.position) > 0) { this.playPosition = Number(info.position); }
+                            if (Number(info.duration) > 0) { this.playDuration = Number(info.duration); }
+                        }
+                    }
+                } catch { /* 忽略 */ }
+                this.$forceUpdate();
+                if (this.playing || this.playPaused) { this.startTimer(); }
+            }).catch(() => undefined);
+            return;
+        }
         setTimeout(() => {
             this.startPlayback(false);
         }, 120);
     },
 
     unmounted() {
-        this.shutdown();
+        this.persist();
+        this.stopTimer();
     },
 
     methods: {
         // 本框架页面关闭走 onUnload/onHide，不保证触发 Vue 的 unmounted
         onUnload() {
-            this.shutdown();
+            this.persist();
+            this.stopTimer();
         },
 
         onHide() {
-            this.shutdown();
+            this.persist();
+            this.stopTimer();
+        },
+
+        persist() {
+            if (!this.id) { return; }
+            writeMusicState({
+                song: this.song,
+                queue: this.queue && this.queue.length ? this.queue : [this.song],
+                queueIndex: this.queueIdx,
+                playMode: this.playMode,
+                speed: this.speed,
+                localPath: this.playLocalPath,
+                url: this.playUrl,
+                position: this.playPosition,
+                duration: this.playDuration,
+                updatedAt: Date.now(),
+            }).catch(() => undefined);
         },
 
         shutdown() {
@@ -203,6 +254,7 @@ const musicPlayer = defineComponent({
                             this.playPosition = this.playDuration || this.playPosition;
                         }
                         this.stopTimer();
+                        this.persist();
                     } else if (this.playing && !info.playing && !info.paused) {
                         this.playing = false;
                     }
@@ -215,36 +267,9 @@ const musicPlayer = defineComponent({
 
         async ensureLocalAudio(): Promise<void> {
             if (this.playLocalPath) { return; }
-            if (!this.playUrl) {
-                this.status = '正在解析音源…';
-                this.$forceUpdate();
-                this.playUrl = await songDownloadUrl(this.song);
-            }
-            this.status = '正在缓存音频…';
-            this.$forceUpdate();
-            const ext = detectExt(this.playUrl);
-            const local = `/tmp/cheymin-music-play-${Date.now()}.${ext}`;
-            await exec('mkdir -p /tmp/cheymin-music-play');
-            const meta = await withTimeout(
-                exec(
-                    `curl -s -k -L --connect-timeout 15 --max-time 180 ` +
-                    `-A 'Mozilla/5.0 (Linux; armv7l)' ` +
-                    `-o ${shellQuote(local)} -w '%{http_code} %{content_type}' ${shellQuote(this.playUrl)}`
-                ),
-                190000,
-                ''
-            );
-            const parts = String(meta || '').trim().split(/\s+/);
-            const httpCode = Number(parts[0]) || 0;
-            const contentType = (parts[1] || '').toLowerCase();
-            const info = await statPath(local);
-            if (!meta || httpCode >= 400 || !info || info.dir || info.size <= 0 ||
-                contentType.indexOf('json') >= 0 || contentType.indexOf('html') >= 0) {
-                await exec(`rm -f ${shellQuote(local)} 2>/dev/null; true`).catch(() => undefined);
-                throw new Error('音频源返回异常，无法播放');
-            }
-            this.playLocalPath = local;
-            this.status = '';
+            const result = await ensureLocalAudio(this.song, this.playUrl, this.playLocalPath);
+            this.playUrl = result.url;
+            this.playLocalPath = result.localPath;
         },
 
         async startPlayback(resume: boolean) {
@@ -272,6 +297,7 @@ const musicPlayer = defineComponent({
                 this.playing = true;
                 this.playPaused = false;
                 this.startTimer();
+                this.persist();
             } catch (e) {
                 this.playing = false;
                 this.playPaused = false;
@@ -291,6 +317,7 @@ const musicPlayer = defineComponent({
                 this.playing = false;
                 this.playPaused = true;
                 this.stopTimer();
+                this.persist();
                 this.$forceUpdate();
                 return;
             }
@@ -299,6 +326,7 @@ const musicPlayer = defineComponent({
                 this.playing = true;
                 this.playPaused = false;
                 this.startTimer();
+                this.persist();
                 this.$forceUpdate();
                 return;
             }
@@ -334,6 +362,7 @@ const musicPlayer = defineComponent({
             } else {
                 this.startTimer();
             }
+            this.persist();
             this.$forceUpdate();
         },
 
