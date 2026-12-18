@@ -102,8 +102,13 @@ std::vector<ConversationNode> AI::getPathFromRoot(const std::string &nodeId)
 {
     std::vector<ConversationNode> path;
     std::string currentId = nodeId;
-    while (!currentId.empty())
+    std::unordered_map<std::string, bool> visited;
+    size_t guard = 0;
+    while (!currentId.empty() && guard++ < nodeMap.size() + 2)
     {
+        if (visited[currentId])
+            break;
+        visited[currentId] = true;
         ConversationNode *node = findNode(currentId);
         if (!node)
             break;

@@ -19,17 +19,17 @@
 #include "strUtils.hpp"
 #include "Database/Database.hpp"
 #include <algorithm>
+#include <cerrno>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <dirent.h>
-#include <filesystem>
-#include <sys/stat.h>
-#include <fstream>
-#include <sstream>
 #include <stdexcept>
-
-namespace fs = std::filesystem;
+#include <sys/stat.h>
+#include <sys/types.h>
+#include <unordered_map>
+#include <unistd.h>
+#include <vector>
 
 namespace
 {
@@ -57,6 +57,20 @@ std::string normalizeBaseUrl(const std::string &value)
     if (url.back() != '/')
         url += '/';
     return url;
+}
+
+bool ensureDir(const std::string &path)
+{
+    if (path.empty())
+        return false;
+    if (::mkdir(path.c_str(), 0755) == 0)
+        return true;
+    if (errno == EEXIST)
+    {
+        struct stat st;
+        return ::stat(path.c_str(), &st) == 0 && S_ISDIR(st.st_mode);
+    }
+    return false;
 }
 
 std::string asString(const std::unordered_map<std::string, std::string> &row, const std::string &key, const std::string &fallback = "")
@@ -99,7 +113,7 @@ bool isLegacyDbFile(const std::string &path)
     if (::stat(path.c_str(), &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0)
         return false;
     sqlite3 *db = nullptr;
-    if (sqlite3_open_v2(path.c_str(), &db, SQLITE_OPEN_READONLY, nullptr) != SQLITE_OK)
+    if (sqlite3_open(path.c_str(), &db) != SQLITE_OK)
     {
         if (db) sqlite3_close(db);
         return false;
@@ -168,8 +182,8 @@ ConversationManager::ConversationManager()
 
 void ConversationManager::ensureChatDir() const
 {
-    std::error_code ec;
-    fs::create_directories(chatDir, ec);
+    ensureDir("/userdisk/.cheymin");
+    ensureDir(chatDir);
 }
 
 std::string ConversationManager::conversationPath(const std::string &conversationId) const
@@ -181,14 +195,31 @@ nlohmann::json ConversationManager::readJsonFile(const std::string &path, bool *
 {
     if (ok)
         *ok = false;
-    std::ifstream in(path, std::ios::binary);
-    if (!in.is_open())
+    FILE *file = ::fopen(path.c_str(), "rb");
+    if (!file)
         return nlohmann::json::object();
-    std::ostringstream ss;
-    ss << in.rdbuf();
+    if (::fseek(file, 0, SEEK_END) != 0)
+    {
+        ::fclose(file);
+        return nlohmann::json::object();
+    }
+    long length = ::ftell(file);
+    if (length <= 0 || length > 32 * 1024 * 1024)
+    {
+        ::fclose(file);
+        return nlohmann::json::object();
+    }
+    ::fseek(file, 0, SEEK_SET);
+    std::string buffer;
+    buffer.resize(static_cast<size_t>(length));
+    size_t readBytes = ::fread(&buffer[0], 1, static_cast<size_t>(length), file);
+    ::fclose(file);
+    if (readBytes == 0)
+        return nlohmann::json::object();
+    buffer.resize(readBytes);
     try
     {
-        nlohmann::json data = nlohmann::json::parse(ss.str());
+        nlohmann::json data = nlohmann::json::parse(buffer);
         if (ok)
             *ok = true;
         return data;
@@ -203,23 +234,26 @@ void ConversationManager::writeJsonFile(const std::string &path, const nlohmann:
 {
     ensureChatDir();
     std::string tempPath = path + ".tmp";
+    const std::string content = data.dump(2);
+    FILE *file = ::fopen(tempPath.c_str(), "wb");
+    if (!file)
+        throw std::runtime_error("无法写入 JSON 文件: " + path);
+    size_t written = ::fwrite(content.data(), 1, content.size(), file);
+    bool flushed = ::fflush(file) == 0;
+    ::fclose(file);
+    if (written != content.size() || !flushed)
     {
-        std::ofstream out(tempPath, std::ios::binary | std::ios::trunc);
-        if (!out.is_open())
-            throw std::runtime_error("无法写入 JSON 文件: " + path);
-        out << data.dump(2);
-        out.flush();
-        if (!out.good())
-            throw std::runtime_error("写入 JSON 失败: " + path);
+        ::remove(tempPath.c_str());
+        throw std::runtime_error("写入 JSON 失败: " + path);
     }
-    std::error_code ec;
-    fs::rename(tempPath, path, ec);
-    if (ec)
+    if (::rename(tempPath.c_str(), path.c_str()) != 0)
     {
-        fs::remove(path, ec);
-        fs::rename(tempPath, path, ec);
-        if (ec)
+        ::remove(path.c_str());
+        if (::rename(tempPath.c_str(), path.c_str()) != 0)
+        {
+            ::remove(tempPath.c_str());
             throw std::runtime_error("替换 JSON 文件失败: " + path);
+        }
     }
 }
 
@@ -237,7 +271,6 @@ nlohmann::json ConversationManager::migrateLegacy()
         {"nodes", 0},
         {"settings", false},
     };
-    std::error_code ec;
     const std::string dbPath = findLegacyDatabase(legacyDbPath);
     if (dbPath.empty())
         return result;
@@ -248,20 +281,26 @@ nlohmann::json ConversationManager::migrateLegacy()
     std::vector<std::string> emptyFiles;
     try
     {
-        for (const auto &entry : fs::directory_iterator(chatDir, ec))
+        DIR *dir = ::opendir(chatDir.c_str());
+        if (dir)
         {
-            if (ec)
-                break;
-            std::error_code entryEc;
-            if (!entry.is_regular_file(entryEc) || entry.path().extension() != ".json")
-                continue;
-            bool valid = false;
-            nlohmann::json data = readJsonFile(entry.path().string(), &valid);
-            if (valid && data.is_object() && data.contains("nodes") && data["nodes"].is_array() && data["nodes"].empty())
-                emptyFiles.push_back(entry.path().string());
+            struct dirent *entry = nullptr;
+            while ((entry = ::readdir(dir)) != nullptr)
+            {
+                std::string name = entry->d_name;
+                if (name.size() <= 5 || name.compare(name.size() - 5, 5, ".json") != 0)
+                    continue;
+                std::string full = chatDir + "/" + name;
+                bool valid = false;
+                nlohmann::json data = readJsonFile(full, &valid);
+                if (valid && data.is_object() && data.contains("nodes") &&
+                    data["nodes"].is_array() && data["nodes"].empty())
+                    emptyFiles.push_back(full);
+            }
+            ::closedir(dir);
         }
         for (const auto &path : emptyFiles)
-            fs::remove(path, ec);
+            ::remove(path.c_str());
     }
     catch (...)
     {
@@ -368,10 +407,12 @@ nlohmann::json ConversationManager::migrateLegacy()
     if (result["migrated"].get<bool>())
     {
         std::string backup = dbPath + ".migrated";
-        fs::remove(backup, ec);
-        fs::rename(dbPath, backup, ec);
-        fs::remove(dbPath + "-wal", ec);
-        fs::remove(dbPath + "-shm", ec);
+        ::remove(backup.c_str());
+        if (::rename(dbPath.c_str(), backup.c_str()) == 0)
+        {
+            ::remove((dbPath + "-wal").c_str());
+            ::remove((dbPath + "-shm").c_str());
+        }
     }
     return result;
 }
@@ -381,23 +422,25 @@ std::vector<ConversationInfo> ConversationManager::getConversationList()
     std::lock_guard<std::mutex> lock(dbMutex);
     ensureChatDir();
     std::vector<ConversationInfo> conversations;
-    std::error_code ec;
+    DIR *dir = ::opendir(chatDir.c_str());
+    if (!dir)
+        return conversations;
     try
     {
-        for (const auto &entry : fs::directory_iterator(chatDir, ec))
+        struct dirent *entry = nullptr;
+        while ((entry = ::readdir(dir)) != nullptr)
         {
-            if (ec)
-                break;
-            std::error_code entryEc;
-            if (!entry.is_regular_file(entryEc) || entry.path().extension() != ".json")
+            std::string name = entry->d_name;
+            if (name.size() <= 5 || name.compare(name.size() - 5, 5, ".json") != 0)
                 continue;
+            std::string full = chatDir + "/" + name;
             try
             {
                 bool ok = false;
-                nlohmann::json data = readJsonFile(entry.path().string(), &ok);
+                nlohmann::json data = readJsonFile(full, &ok);
                 if (!ok || !data.is_object())
                     continue;
-                std::string fallbackId = entry.path().stem().string();
+                std::string fallbackId = name.substr(0, name.size() - 5);
                 std::string id = jsonString(data, "id", fallbackId);
                 if (id.empty()) id = fallbackId;
                 std::string title = jsonString(data, "title", "未命名对话");
@@ -414,6 +457,7 @@ std::vector<ConversationInfo> ConversationManager::getConversationList()
     catch (...)
     {
     }
+    ::closedir(dir);
     std::sort(conversations.begin(), conversations.end(),
               [](const ConversationInfo &a, const ConversationInfo &b)
               { return a.updatedAt > b.updatedAt; });
@@ -439,8 +483,7 @@ void ConversationManager::createConversation(const std::string &title, std::stri
 void ConversationManager::deleteConversation(const std::string &conversationId)
 {
     std::lock_guard<std::mutex> lock(dbMutex);
-    std::error_code ec;
-    fs::remove(conversationPath(conversationId), ec);
+    ::remove(conversationPath(conversationId).c_str());
 }
 
 void ConversationManager::updateConversationTitle(const std::string &conversationId, const std::string &title)
