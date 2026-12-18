@@ -6,6 +6,7 @@ import { Shell } from 'langningchen';
 import { showError, showWarning } from '../../components/ToastMessage';
 import { openSystemInput } from '../../utils/systemInput';
 import { lookupPinyin, type PinyinCandidate } from '../../utils/pinyinDict';
+import { exec } from '../../utils/nativeShell';
 
 export type terminalOptions = {};
 
@@ -48,6 +49,7 @@ const terminal = defineComponent({
             cursorPos: 0,
             ptyStarted: false,
             ptyRunning: false,
+            nativeStale: false,
             pollTimer: null as number | null,
             busyTick: 0,
 
@@ -123,8 +125,11 @@ const terminal = defineComponent({
         startPty() {
             try {
                 if (!(Shell as any).ptyStart) {
-                    throw new Error('当前原生库不支持 PTY，请更新应用后重试');
+                    this.nativeStale = true;
+                    this.$forceUpdate();
+                    throw new Error('检测到旧版原生库仍在运行，请点“重启应用”后重试');
                 }
+                this.nativeStale = false;
                 (Shell as any).ptyStart('/userdisk');
                 this.ptyStarted = true;
                 this.ptyRunning = true;
@@ -139,6 +144,13 @@ const terminal = defineComponent({
                 this.pushLine('err', message);
                 showError(message);
             }
+        },
+
+        restartApp() {
+            exec(`sh -c 'sleep 2; miniapp_cli start 8001749644971194' > /dev/null 2>&1 &`).catch(() => undefined);
+            setTimeout(() => {
+                try { $falcon.closeApp(); } catch { /* 忽略 */ }
+            }, 300);
         },
 
         restart() {

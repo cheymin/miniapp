@@ -210,6 +210,13 @@ const aiNav = defineComponent({
             const row = this.rows[index];
             if (!row) { return; }
             try {
+                if (typeof (AI as any).switchToNode === 'function') {
+                    (AI as any).switchToNode(row.id);
+                }
+            } catch {
+                // 忽略切换异常
+            }
+            try {
                 $falcon.trigger('jump', row.id);
             } catch {
                 // 忽略事件异常

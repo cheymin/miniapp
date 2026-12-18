@@ -11,6 +11,11 @@
                     <text class="st-btn" @click="goBack">返</text>
                 </div>
 
+                <div v-if="nativeStale" class="term-stale">
+                    <text class="term-stale-text" lines="2">当前仍加载着旧版原生库，需要重启应用才能启用 PTY 终端</text>
+                    <text class="term-stale-btn" @click="restartApp">重启应用</text>
+                </div>
+
                 <scroller ref="outputScroller" class="term-screen" scroll-direction="vertical"
                     :show-scrollbar="true">
                     <text v-for="(line, index) in lines" :key="index"

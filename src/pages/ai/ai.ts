@@ -172,10 +172,37 @@ const ai = defineComponent({
         },
 
         jumpHandler(e: { data: string; }) {
+            const targetId = (e && e.data) || '';
+            if (!targetId) { return; }
+            try {
+                if (typeof (AI as any).switchToNode === 'function') {
+                    (AI as any).switchToNode(targetId);
+                }
+            } catch {
+                // 忽略切换异常
+            }
             this.jumpToMessageId = '';
-            this.highlightMessageId = e.data || '';
+            this.highlightMessageId = targetId;
             this.refreshMessages();
-            this.scrollToBottom();
+            this.scrollToMessage(targetId);
+            this.$forceUpdate();
+        },
+
+        scrollToMessage(messageId: string) {
+            const doScroll = () => {
+                try {
+                    let target: any = (this.$refs as any)['msgrow_' + messageId];
+                    if (Array.isArray(target)) { target = target[0]; }
+                    if (!target) { return; }
+                    const dom = typeof $dom !== 'undefined' ? $dom : (globalThis as any).$dom;
+                    if (dom && typeof dom.scrollToElement === 'function') {
+                        dom.scrollToElement(target, { offset: -24, animated: false });
+                    }
+                } catch {
+                    // 忽略滚动异常
+                }
+            };
+            [60, 180, 360].forEach((delay) => setTimeout(doScroll, delay));
         },
 
         refreshMessages() {

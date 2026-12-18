@@ -382,10 +382,10 @@ const update = defineComponent({
                 this.hint = '安装完成，正在重启应用…';
                 showSuccess('更新已安装，正在重启应用');
                 exec(`rm -f ${shellQuote(this.downloadPath)} 2>/dev/null; true`).catch(() => undefined);
-                exec(`miniapp_cli start ${APP_ID} > /dev/null 2>&1 &`).catch(() => undefined);
+                exec(`sh -c 'sleep 2; miniapp_cli start ${APP_ID}' > /dev/null 2>&1 &`).catch(() => undefined);
                 setTimeout(() => {
-                    try { this.$page.finish(); } catch { /* 忽略 */ }
-                }, 800);
+                    try { $falcon.closeApp(); } catch { /* 忽略 */ }
+                }, 300);
             } catch (e) {
                 this.clearProgressTimer();
                 this.status = 'error';

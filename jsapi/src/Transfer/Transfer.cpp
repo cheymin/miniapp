@@ -316,8 +316,10 @@ li:last-child{border-bottom:0}
 <div class="card">
   <div class="drop">
     <input type="file" id="f" multiple>
+    <input type="file" id="ff" multiple webkitdirectory style="display:none">
     <div class="actions">
       <button onclick="up()">上传文件</button>
+      <button onclick="upFolder()">上传文件夹</button>
       <button class="ghost" onclick="load()">刷新列表</button>
     </div>
   </div>
@@ -363,14 +365,21 @@ function mkdir(){
     if(d.ok){document.getElementById('folderName').value='';setSt('已创建文件夹');}else setSt('创建失败');load();
   });
 }
-function up(){
-  var files=document.getElementById('f').files;if(!files.length)return;
-  var fd=new FormData();for(var i=0;i<files.length;i++)fd.append('file',files[i]);
+function upInput(input){
+  var files=input.files;if(!files.length)return;
+  var fd=new FormData();for(var i=0;i<files.length;i++){
+    var f=files[i];var rel=f.webkitRelativePath||f.name;
+    try{fd.append('file',f,rel);}catch(e){fd.append('file',f);}
+  }
   setSt('上传中…');
   fetch('/api/upload',{method:'POST',body:fd}).then(r=>r.json()).then(d=>{
-    setSt(d.ok?('已上传 '+(d.count||0)+' 个文件'):('失败：'+(d.error||'未知错误')));load();
+    setSt(d.ok?('已上传 '+(d.count||0)+' 个文件'):('失败：'+(d.error||'未知错误')));
+    input.value='';load();
   }).catch(e=>setSt('上传失败：'+e));
 }
+function up(){upInput(document.getElementById('f'))}
+function upFolder(){document.getElementById('ff').click()}
+document.getElementById('ff').addEventListener('change',function(){upInput(this)})
 load();
 </script></body></html>)HTMLPAGE";
 
@@ -453,6 +462,52 @@ bool readRequest(int fd, Request& req)
         req.body.append(buffer, static_cast<size_t>(got));
     }
     if (req.body.size() > length) req.body.resize(length);
+    return true;
+}
+
+bool normalizeRelativePath(const std::string& raw, std::string& out)
+{
+    if (raw.empty()) return false;
+    std::string path = raw;
+    for (size_t i = 0; i < path.size(); ++i)
+    {
+        if (path[i] == '\\') path[i] = '/';
+        if (path[i] == '\0') return false;
+    }
+    std::string result;
+    size_t pos = 0;
+    while (pos < path.size())
+    {
+        size_t slash = path.find('/', pos);
+        if (slash == std::string::npos) slash = path.size();
+        std::string part = path.substr(pos, slash - pos);
+        pos = slash + 1;
+        if (part.empty() || part == ".") continue;
+        if (part == "..") return false;
+        if (!result.empty()) result += "/";
+        result += part;
+        if (result.size() > 512) return false;
+    }
+    if (result.empty()) return false;
+    out = result;
+    return true;
+}
+
+bool ensureParentDirs(const std::string& root, const std::string& rel)
+{
+    size_t pos = 0;
+    while (true)
+    {
+        size_t slash = rel.find('/', pos);
+        if (slash == std::string::npos) break;
+        std::string dir = rel.substr(0, slash);
+        if (!dir.empty())
+        {
+            std::string full = root + "/" + dir;
+            ::mkdir(full.c_str(), 0755);
+        }
+        pos = slash + 1;
+    }
     return true;
 }
 
@@ -918,11 +973,11 @@ void TransferServer::handleUpload(int fd, const std::string& contentType, const 
         std::string name = multipartFilename(headers);
         if (!name.empty())
         {
-            size_t slash = name.find_last_of("/\\");
-            if (slash != std::string::npos) name = name.substr(slash + 1);
-            if (safeName(name))
+            std::string rel;
+            if (normalizeRelativePath(name, rel))
             {
-                std::string full = rootCopy + "/" + name;
+                ensureParentDirs(rootCopy, rel);
+                std::string full = rootCopy + "/" + rel;
                 FILE* out = ::fopen(full.c_str(), "wb");
                 if (out)
                 {
@@ -932,8 +987,12 @@ void TransferServer::handleUpload(int fd, const std::string& contentType, const 
                 }
                 else
                 {
-                    error = "无法写入 " + name;
+                    error = "无法写入 " + rel;
                 }
+            }
+            else
+            {
+                error = "非法文件名";
             }
         }
         cursor = dataEnd;

@@ -26,6 +26,7 @@
                 <scroller ref="messageScroller" class="messages-scroller" scroll-direction="vertical"
                     :show-scrollbar="true">
                     <div v-for="message in displayMessages" :key="message.id"
+                        :ref="'msgrow_' + message.id"
                         :class="'message-row' + (message.role === 0 ? ' message-row-user' : '')">
                         <div class="message-col">
                             <text :class="'message message-' + message.role + (highlightMessageId === message.id ? ' message-highlight' : '')">{{ message.content }}</text>
