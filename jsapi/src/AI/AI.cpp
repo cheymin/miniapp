@@ -247,6 +247,11 @@ std::vector<ConversationInfo> AI::getConversationList()
 
 void AI::createConversation(const std::string &title)
 {
+    std::string prompt;
+    {
+        std::lock_guard<std::mutex> settingsLock(settingsMutex);
+        prompt = systemPrompt;
+    }
     std::lock_guard<std::mutex> conversationLock(conversationMutex);
     std::string newConversationId;
     conversationManager.createConversation(title, newConversationId);
@@ -255,21 +260,31 @@ void AI::createConversation(const std::string &title)
         std::unique_lock<std::shared_mutex> stateLock(stateMutex);
         conversationId = newConversationId;
         nodeMap.clear();
-
-        std::lock_guard<std::mutex> settingsLock(settingsMutex);
         currentNodeId = rootNodeId = strUtils::randomId();
         nodeMap[currentNodeId] = std::make_unique<ConversationNode>(
-            currentNodeId, ConversationNode::ROLE_SYSTEM, systemPrompt, "");
+            currentNodeId, ConversationNode::ROLE_SYSTEM, prompt, "");
     }
     saveConversation();
 }
 
 void AI::loadConversation(const std::string &conversationId)
 {
+    std::string prompt;
+    {
+        std::lock_guard<std::mutex> settingsLock(settingsMutex);
+        prompt = systemPrompt;
+    }
     std::lock_guard<std::mutex> conversationLock(conversationMutex);
+
     std::unique_lock<std::shared_mutex> stateLock(stateMutex);
     this->conversationId = conversationId;
     conversationManager.loadConversation(conversationId, nodeMap, rootNodeId, currentNodeId);
+    if (nodeMap.empty())
+    {
+        currentNodeId = rootNodeId = strUtils::randomId();
+        nodeMap[currentNodeId] = std::make_unique<ConversationNode>(
+            currentNodeId, ConversationNode::ROLE_SYSTEM, prompt, "");
+    }
 }
 
 void AI::deleteConversation(const std::string &conversationId)
@@ -569,4 +584,15 @@ float AI::getUserBalance()
         if (balanceInfo.at("currency") == "CNY")
             return std::atof(std::string(balanceInfo.at("total_balance")).c_str());
     return 0.0f;
+}
+
+
+AI *getSharedAI()
+{
+    static std::mutex sharedMutex;
+    static std::unique_ptr<AI> sharedInstance;
+    std::lock_guard<std::mutex> lock(sharedMutex);
+    if (!sharedInstance)
+        sharedInstance = std::make_unique<AI>();
+    return sharedInstance.get();
 }

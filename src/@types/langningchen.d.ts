@@ -48,6 +48,12 @@ export declare class AI {
     static on(event: 'ai_stream', callback: (data: string) => void): void;
 }
 
+export declare class WebUI {
+    start(port?: number, version?: string): { ok: boolean; running: boolean; port: number; url: string; error: string };
+    status(): { running: boolean; port: number; url: string; error: string };
+    stop(): boolean;
+}
+
 export declare class ScanInput {
     static initialize(): Promise<void>;
     static deinitialize(): Promise<void>;

@@ -20,7 +20,8 @@
     "keyboard": "pages/keyboard/keyboard.vue",
     "transfer": "pages/transfer/transfer.vue",
     "browser": "pages/browser/browser.vue",
-    "update": "pages/update/update.vue"
+    "update": "pages/update/update.vue",
+    "webui": "pages/webui/webui.vue"
   },
   "options": {
     "style": {

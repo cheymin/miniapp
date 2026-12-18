@@ -91,3 +91,6 @@ public:
     std::vector<std::string> getModels();
     float getUserBalance();
 };
+
+// 全局共享的 AI 实例：设备端页面与 WebUI 共用同一份当前对话与设置
+AI *getSharedAI();

@@ -1,149 +1,179 @@
-// 对话导航：分支树 + 路径高亮。
+// 对话导航：单分支路径卡片，分支左右切换。
 @import url('../../styles/section.less');
 
-.nav-page {
-    background-color: #0a0b12;
-    padding: 0;
+.nv {
+    background-color: #07060f;
+    padding: 6px 10px;
     display: flex;
     flex-direction: column;
+    overflow: hidden;
 }
 
-.nav-head {
+.nv-top {
     height: 24px;
-    padding: 0 10px;
     display: flex;
     flex-direction: row;
     align-items: center;
-    border-bottom-width: 1px;
-    border-bottom-color: #1a1c2c;
 }
 
-.nav-title {
-    margin-right: 8px;
-    font-size: 13px;
+.nv-btn {
+    height: 20px;
+    margin-right: 6px;
+    padding: 0 9px;
+    line-height: 20px;
+    font-size: 10px;
+    color: #aab3e0;
+    background-color: #171a2b;
+    border-radius: 10px;
+}
+
+.nv-title {
+    flex: 1;
+    text-align: center;
+    font-size: 15px;
     font-weight: bold;
-    color: #eef1ff;
+    color: #ffffff;
 }
 
-.nav-summary {
+.nv-summary {
+    margin-top: 4px;
+    font-size: 10px;
+    color: #9ff0c8;
+}
+
+.nv-hint {
+    margin-top: 2px;
+    font-size: 8px;
+    color: #6b7088;
+}
+
+.nv-scroll {
     flex: 1;
-    text-align: right;
-    font-size: 9px;
-    color: #7b8098;
+    margin-top: 6px;
 }
 
-.nav-scroller {
-    flex: 1;
-    padding: 5px 8px;
-}
-
-.nav-row {
-    margin-bottom: 4px;
-}
-
-.nav-card {
-    padding: 5px 8px;
-    background-color: #141624;
+.nv-card {
+    margin-bottom: 6px;
+    padding: 8px 9px;
+    background-color: #121321;
     border-width: 1px;
-    border-color: #1e2135;
-    border-radius: 9px;
+    border-color: #1e2033;
+    border-radius: 12px;
     display: flex;
     flex-direction: column;
 }
 
-.nav-card-path {
-    background-color: #171b30;
-    border-color: #2c3566;
+.nv-card-current {
+    border-color: #5b6cff;
+    background-color: #161a33;
 }
 
-.nav-card-current {
-    background-color: #1b2344;
-    border-color: #6c6cff;
-}
-
-.nav-card-branch {
-    border-left-width: 3px;
-    border-left-color: #f5c542;
-}
-
-.nav-card-head {
+.nv-card-head {
     display: flex;
     flex-direction: row;
     align-items: center;
 }
 
-.nav-prefix {
-    margin-right: 4px;
+.nv-role {
+    height: 16px;
+    padding: 0 7px;
+    line-height: 16px;
     font-size: 9px;
-    color: #4f5678;
-}
-
-.nav-role {
-    height: 16px;
-    line-height: 16px;
-    padding: 0 6px;
-    margin-right: 4px;
-    font-size: 8px;
     font-weight: bold;
-    border-radius: 5px;
+    border-radius: 8px;
 }
 
-.nav-role-user {
-    color: #ffffff;
-    background-color: #4b5bd6;
-}
-
-.nav-role-ai {
-    color: #9ff0c8;
-    background-color: #1d3a30;
-}
-
-.nav-role-sys {
-    color: #ffd479;
-    background-color: #3d3216;
-}
-
-.nav-tag {
-    height: 16px;
-    line-height: 16px;
-    padding: 0 5px;
-    margin-right: 4px;
-    font-size: 8px;
-    border-radius: 5px;
-}
-
-.nav-tag-branch {
-    color: #1c1400;
-    background-color: #f5c542;
-}
-
-.nav-tag-fork {
-    color: #06161d;
-    background-color: #56c8f0;
-}
-
-.nav-tag-current {
+.nv-role-user {
     color: #04120a;
     background-color: #57d695;
 }
 
-.nav-time {
+.nv-role-assistant {
+    color: #dfe3ff;
+    background-color: #3a3f78;
+}
+
+.nv-fork {
+    margin-left: 5px;
+    height: 16px;
+    padding: 0 6px;
+    line-height: 16px;
+    font-size: 8px;
+    color: #f5c542;
+    background-color: #2b2410;
+    border-radius: 8px;
+}
+
+.nv-current {
+    margin-left: 5px;
+    height: 16px;
+    padding: 0 6px;
+    line-height: 16px;
+    font-size: 8px;
+    color: #ffffff;
+    background-color: #5b6cff;
+    border-radius: 8px;
+}
+
+.nv-time {
     flex: 1;
     text-align: right;
     font-size: 8px;
-    color: #5b6078;
+    color: #6b7088;
 }
 
-.nav-content {
-    margin-top: 3px;
-    font-size: 10px;
-    line-height: 15px;
-    color: #b9c0dc;
+.nv-excerpt {
+    margin-top: 5px;
+    font-size: 12px;
+    line-height: 17px;
+    color: #dfe3ff;
 }
 
-.nav-empty {
-    margin-top: 18px;
+.nv-branch {
+    margin-top: 6px;
+    padding-top: 5px;
+    border-top-width: 1px;
+    border-top-color: #23263c;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-end;
+}
+
+.nv-arrow {
+    width: 26px;
+    height: 22px;
+    line-height: 22px;
     text-align: center;
-    font-size: 11px;
-    color: #5b6078;
+    font-size: 15px;
+    color: #ffffff;
+    background-color: #2a2f58;
+    border-radius: 7px;
+}
+
+.nv-arrow-off {
+    color: #4a4e66;
+    background-color: #171a2b;
+}
+
+.nv-branch-label {
+    margin: 0 8px;
+    font-size: 10px;
+    color: #aab3e0;
+}
+
+.nv-empty {
+    padding: 40px 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.nv-empty-text {
+    font-size: 12px;
+    color: #7b8098;
+}
+
+.nv-bottom-space {
+    height: 12px;
 }

@@ -28,13 +28,9 @@ using namespace JQUTIL_NS;
 class JSAI : public JQPublishObject
 {
 private:
-    std::unique_ptr<AI> AIObject;
-    mutable std::mutex aiObjectMutex;
-
     AI *getAIObject() const
     {
-        std::lock_guard<std::mutex> lock(aiObjectMutex);
-        return AIObject.get();
+        return getSharedAI();
     }
 
 public:

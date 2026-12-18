@@ -4,8 +4,9 @@
             <!-- 左侧终端 -->
             <div class="term-panel">
                 <div class="term-statusbar">
-                    <div :class="'st-dot' + (busy ? ' st-dot-busy' : '')"></div>
-                    <text class="st-label" lines="1">{{ statusLabel }} · {{ cwd }}</text>
+                    <div :class="'st-dot' + (ptyRunning ? '' : ' st-dot-busy')"></div>
+                    <text class="st-label" lines="1">{{ statusLabel }}</text>
+                    <text class="st-btn" @click="restart">重</text>
                     <text class="st-btn" @click="clearOutput">清</text>
                     <text class="st-btn" @click="goBack">返</text>
                 </div>
@@ -14,14 +15,14 @@
                     :show-scrollbar="true">
                     <text v-for="(line, index) in lines" :key="index"
                         :class="'term-line term-line-' + line.type">{{ line.text }}</text>
+                    <text v-if="currentLine" class="term-line term-line-out">{{ currentLine }}</text>
                     <div ref="bottomAnchor" class="term-anchor"></div>
                 </scroller>
 
                 <div class="input-preview" @click="editCommand">
                     <text class="input-prompt" lines="1">{{ prompt }}</text>
                     <text class="input-text" lines="1">{{ displayDraft }}</text>
-                    <text v-if="!busy" class="input-caret">▌</text>
-                    <text v-if="busy" class="input-kill" @click.stop="interrupt">中断</text>
+                    <text v-if="ptyRunning" class="input-kill" @click.stop="pressFn('中断')">中断</text>
                 </div>
             </div>
 

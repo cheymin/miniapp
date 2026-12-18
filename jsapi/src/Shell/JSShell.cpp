@@ -5,8 +5,13 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <cerrno>
 #include <dirent.h>
+#include <fcntl.h>
 #include <fstream>
+#include <signal.h>
+#include <sys/ioctl.h>
+#include <sys/wait.h>
 #include <sstream>
 #include <stdexcept>
 #include <sys/stat.h>
@@ -351,6 +356,218 @@ void JSShell::exists(JQAsyncInfo& info)
     }
 }
 
+#ifndef TIOCSPTLCK
+#define TIOCSPTLCK 0x40045431
+#endif
+#ifndef TIOCGPTN
+#define TIOCGPTN 0x80045430
+#endif
+#ifndef TIOCSCTTY
+#define TIOCSCTTY 0x540E
+#endif
+
+static int openPtyMaster(std::string& slaveName)
+{
+    int master = ::open("/dev/ptmx", O_RDWR | O_NOCTTY);
+    if (master < 0) return -1;
+    int unlock = 0;
+    if (::ioctl(master, TIOCSPTLCK, &unlock) != 0)
+    {
+        ::close(master);
+        return -1;
+    }
+    unsigned int ptn = 0;
+    if (::ioctl(master, TIOCGPTN, &ptn) != 0)
+    {
+        ::close(master);
+        return -1;
+    }
+    slaveName = "/dev/pts/" + std::to_string(ptn);
+    return master;
+}
+
+static void stopPtySession(int& fd, pid_t& pid)
+{
+    if (fd >= 0)
+    {
+        ::close(fd);
+        fd = -1;
+    }
+    if (pid > 0)
+    {
+        ::kill(-pid, SIGHUP);
+        ::kill(pid, SIGHUP);
+        ::usleep(60 * 1000);
+        ::kill(-pid, SIGKILL);
+        ::kill(pid, SIGKILL);
+        int status = 0;
+        for (int i = 0; i < 20; ++i)
+        {
+            pid_t ret = ::waitpid(pid, &status, WNOHANG);
+            if (ret == pid || ret < 0) break;
+            ::usleep(20 * 1000);
+        }
+        pid = -1;
+    }
+}
+
+void JSShell::ptyStart(JQFunctionInfo& info)
+{
+    try
+    {
+        std::string cwd = "/userdisk";
+        if (info.Length() > 0 && !JS_IsUndefined(info[0]) && !JS_IsNull(info[0]))
+        {
+            std::string value = JQString(info.GetContext(), info[0]).getString();
+            if (!value.empty()) cwd = value;
+        }
+        std::lock_guard<std::mutex> lock(ptyMutex);
+        stopPtySession(ptyFd, ptyPid);
+
+        std::string slaveName;
+        int master = openPtyMaster(slaveName);
+        if (master < 0)
+            throw std::runtime_error("无法打开 PTY，设备可能不支持伪终端");
+
+        pid_t pid = ::fork();
+        if (pid < 0)
+        {
+            ::close(master);
+            throw std::runtime_error("无法创建终端进程");
+        }
+        if (pid == 0)
+        {
+            ::setsid();
+            int slave = ::open(slaveName.c_str(), O_RDWR);
+            if (slave < 0) ::_exit(127);
+            ::ioctl(slave, TIOCSCTTY, 0);
+            ::dup2(slave, STDIN_FILENO);
+            ::dup2(slave, STDOUT_FILENO);
+            ::dup2(slave, STDERR_FILENO);
+            if (slave > STDERR_FILENO) ::close(slave);
+            ::close(master);
+            if (!cwd.empty()) ::chdir(cwd.c_str());
+            ::setenv("TERM", "xterm-256color", 1);
+            ::setenv("LANG", "C.UTF-8", 1);
+            ::setenv("PS1", "\\u@pentool:\\w# ", 1);
+            ::execl("/bin/sh", "sh", "-i", static_cast<char*>(nullptr));
+            ::execl("/bin/bash", "bash", "-i", static_cast<char*>(nullptr));
+            ::_exit(127);
+        }
+        int flags = ::fcntl(master, F_GETFL, 0);
+        if (flags >= 0) ::fcntl(master, F_SETFL, flags | O_NONBLOCK);
+        ptyFd = master;
+        ptyPid = pid;
+        info.GetReturnValue().Set(true);
+    }
+    catch (const std::exception& e)
+    {
+        info.GetReturnValue().ThrowInternalError(e.what());
+    }
+}
+
+void JSShell::ptyWrite(JQFunctionInfo& info)
+{
+    try
+    {
+        ASSERT(info.Length() == 1);
+        std::string data = JQString(info.GetContext(), info[0]).getString();
+        std::lock_guard<std::mutex> lock(ptyMutex);
+        if (ptyFd < 0) throw std::runtime_error("终端未启动");
+        size_t offset = 0;
+        while (offset < data.size())
+        {
+            ssize_t written = ::write(ptyFd, data.data() + offset, data.size() - offset);
+            if (written > 0)
+            {
+                offset += static_cast<size_t>(written);
+                continue;
+            }
+            if (written < 0 && (errno == EINTR)) continue;
+            if (written < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))
+            {
+                ::usleep(5 * 1000);
+                continue;
+            }
+            break;
+        }
+        info.GetReturnValue().Set(true);
+    }
+    catch (const std::exception& e)
+    {
+        info.GetReturnValue().ThrowInternalError(e.what());
+    }
+}
+
+void JSShell::ptyRead(JQFunctionInfo& info)
+{
+    try
+    {
+        std::lock_guard<std::mutex> lock(ptyMutex);
+        std::string output;
+        if (ptyFd >= 0)
+        {
+            char buffer[4096];
+            for (int i = 0; i < 16; ++i)
+            {
+                ssize_t got = ::read(ptyFd, buffer, sizeof(buffer));
+                if (got > 0)
+                {
+                    output.append(buffer, static_cast<size_t>(got));
+                    continue;
+                }
+                if (got < 0 && errno == EINTR) continue;
+                break;
+            }
+        }
+        info.GetReturnValue().Set(output);
+    }
+    catch (const std::exception& e)
+    {
+        info.GetReturnValue().ThrowInternalError(e.what());
+    }
+}
+
+void JSShell::ptyAlive(JQFunctionInfo& info)
+{
+    try
+    {
+        std::lock_guard<std::mutex> lock(ptyMutex);
+        if (ptyPid <= 0)
+        {
+            info.GetReturnValue().Set(false);
+            return;
+        }
+        int status = 0;
+        pid_t ret = ::waitpid(ptyPid, &status, WNOHANG);
+        if (ret == ptyPid || ret < 0)
+        {
+            ptyPid = -1;
+            info.GetReturnValue().Set(false);
+            return;
+        }
+        info.GetReturnValue().Set(true);
+    }
+    catch (const std::exception& e)
+    {
+        info.GetReturnValue().ThrowInternalError(e.what());
+    }
+}
+
+void JSShell::ptyStop(JQFunctionInfo& info)
+{
+    try
+    {
+        std::lock_guard<std::mutex> lock(ptyMutex);
+        stopPtySession(ptyFd, ptyPid);
+        info.GetReturnValue().Set(true);
+    }
+    catch (const std::exception& e)
+    {
+        info.GetReturnValue().ThrowInternalError(e.what());
+    }
+}
+
 JSValue createShell(JQModuleEnv* env)
 {
     JQFunctionTemplateRef tpl = JQFunctionTemplate::New(env, "Shell");
@@ -369,6 +586,11 @@ JSValue createShell(JQModuleEnv* env)
     tpl->SetProtoMethodPromise("readText", &JSShell::readText);
     tpl->SetProtoMethodPromise("writeText", &JSShell::writeText);
     tpl->SetProtoMethodPromise("exists", &JSShell::exists);
+    tpl->SetProtoMethod("ptyStart", &JSShell::ptyStart);
+    tpl->SetProtoMethod("ptyWrite", &JSShell::ptyWrite);
+    tpl->SetProtoMethod("ptyRead", &JSShell::ptyRead);
+    tpl->SetProtoMethod("ptyAlive", &JSShell::ptyAlive);
+    tpl->SetProtoMethod("ptyStop", &JSShell::ptyStop);
 
     JSShell::InitTpl(tpl);
     return tpl->CallConstructor();

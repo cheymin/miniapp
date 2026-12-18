@@ -15,6 +15,8 @@ export interface AppSettings {
     // 文件快传监听端口与共享目录
     transferPort: number;
     transferRoot: string;
+    // WebUI 监听端口
+    webuiPort: number;
     // 网页设置里可修改的字段
     apiKey: string;
     apiBaseUrl: string;
@@ -37,6 +39,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     viewerSwipe: true,
     transferPort: 8080,
     transferRoot: '/userdisk/FastShare',
+    webuiPort: 7890,
     apiKey: '',
     apiBaseUrl: 'https://music.cheymin.top',
     apiModel: 'netease',
@@ -64,6 +67,7 @@ function normalize(raw: any): AppSettings {
         viewerSwipe: value.viewerSwipe === undefined ? DEFAULT_SETTINGS.viewerSwipe : !!value.viewerSwipe,
         transferPort: Math.min(65535, Math.max(1024, Math.round(numberOr(value.transferPort, DEFAULT_SETTINGS.transferPort)))),
         transferRoot: textOr(value.transferRoot, DEFAULT_SETTINGS.transferRoot),
+        webuiPort: Math.min(65535, Math.max(1024, Math.round(numberOr(value.webuiPort, DEFAULT_SETTINGS.webuiPort)))),
         apiKey: typeof value.apiKey === 'string' ? value.apiKey : '',
         apiBaseUrl: textOr(value.apiBaseUrl, DEFAULT_SETTINGS.apiBaseUrl).replace(/\/+$/, ''),
         apiModel: textOr(value.apiModel, DEFAULT_SETTINGS.apiModel),

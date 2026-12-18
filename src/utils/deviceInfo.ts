@@ -31,46 +31,54 @@ export const EMPTY_DEVICE_STATUS: DeviceStatus = {
 function lineValue(lines: string[], prefix: string): string {
     const target = prefix + ':';
     for (const line of lines) {
-        if (line.indexOf(target) === 0) { return line.slice(target.length).trim(); }
+        if (line.indexOf(target) === 0) {
+            return line.slice(target.length).replace(/\u0000/g, '').trim();
+        }
     }
     return '';
 }
 
 export async function loadDeviceStatus(): Promise<DeviceStatus> {
     const script =
-        'echo "ID:$(getprop ro.serialno 2>/dev/null || cat /proc/sys/kernel/random/boot_id 2>/dev/null)"; ' +
+        'echo "ID:$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)"; ' +
         'echo "IP:$(ip -o -4 addr show 2>/dev/null | grep -v \'127.0.0.1\' | head -1 | awk \'{print $4}\' | cut -d/ -f1)"; ' +
-        'echo "MODEL:$(getprop ro.product.model 2>/dev/null || cat /proc/device-tree/model 2>/dev/null)"; ' +
-        'echo "SYS:$(getprop ro.build.display.id 2>/dev/null || uname -r 2>/dev/null)"; ' +
+        'echo "MODEL:$(cat /proc/device-tree/model 2>/dev/null | tr -d \'\\000\' | tr -d \'\\r\\n\')"; ' +
+        'echo "MODEL2:$(cat /sys/firmware/devicetree/base/model 2>/dev/null | tr -d \'\\000\' | tr -d \'\\r\\n\')"; ' +
+        'echo "SYS:$(uname -sr 2>/dev/null)"; ' +
         'echo "BAT:$(cat /sys/class/power_supply/battery/capacity 2>/dev/null || cat /sys/class/power_supply/BAT0/capacity 2>/dev/null)"; ' +
         'echo "STOR:$(df -k /userdisk 2>/dev/null | tail -1)"; ' +
-        'echo "MEM:$(head -3 /proc/meminfo 2>/dev/null | tr \'\\n\' \'|\')"';
+        'echo "MEMTOTAL:$(awk \'/^MemTotal:/{print $2}\' /proc/meminfo 2>/dev/null)"; ' +
+        'echo "MEMAVAIL:$(awk \'/^MemAvailable:/{print $2}\' /proc/meminfo 2>/dev/null)"; ' +
+        'echo "MEMFREE:$(awk \'/^MemFree:/{print $2}\' /proc/meminfo 2>/dev/null)"; ' +
+        'echo "MEMBUF:$(awk \'/^Buffers:/{print $2}\' /proc/meminfo 2>/dev/null)"; ' +
+        'echo "MEMCACHE:$(awk \'/^Cached:/{print $2}\' /proc/meminfo 2>/dev/null)"';
     const raw = await withTimeout(exec(script), 4000, '');
     const lines = String(raw || '').split('\n');
     const status: DeviceStatus = { ...EMPTY_DEVICE_STATUS };
 
     status.deviceId = lineValue(lines, 'ID');
     status.ip = lineValue(lines, 'IP');
-    status.model = lineValue(lines, 'MODEL');
+    status.model = lineValue(lines, 'MODEL') || lineValue(lines, 'MODEL2');
+    if (!status.model) { status.model = 'A6P'; }
     status.system = lineValue(lines, 'SYS');
     status.battery = Number(lineValue(lines, 'BAT')) || 0;
 
     const stor = lineValue(lines, 'STOR').split(/\s+/);
-    // df -k: Filesystem 1K-blocks Used Available Use% Mounted on
+    // df -kP: Filesystem 1024-blocks Used Available Capacity Mounted
     if (stor.length >= 4) {
         status.storageTotalMb = Math.round((Number(stor[1]) || 0) / 1024);
         status.storageFreeMb = Math.round((Number(stor[3]) || 0) / 1024);
     }
 
-    const memRaw = lineValue(lines, 'MEM');
-    const totalMatch = /MemTotal:\s*(\d+)\s*kB/i.exec(memRaw);
-    const availMatch = /MemAvailable:\s*(\d+)\s*kB/i.exec(memRaw);
-    const freeMatch = /MemFree:\s*(\d+)\s*kB/i.exec(memRaw);
-    if (totalMatch) { status.memoryTotalMb = Math.round(Number(totalMatch[1]) / 1024); }
-    if (availMatch) {
-        status.memoryFreeMb = Math.round(Number(availMatch[1]) / 1024);
-    } else if (freeMatch) {
-        status.memoryFreeMb = Math.round(Number(freeMatch[1]) / 1024);
+    const memTotalKb = Number(lineValue(lines, 'MEMTOTAL')) || 0;
+    const memAvailKb = Number(lineValue(lines, 'MEMAVAIL')) || 0;
+    const memFreeKb = Number(lineValue(lines, 'MEMFREE')) || 0;
+    const memBufKb = Number(lineValue(lines, 'MEMBUF')) || 0;
+    const memCacheKb = Number(lineValue(lines, 'MEMCACHE')) || 0;
+    if (memTotalKb > 0) {
+        status.memoryTotalMb = Math.round(memTotalKb / 1024);
+        const avail = memAvailKb > 0 ? memAvailKb : (memFreeKb + memBufKb + memCacheKb);
+        status.memoryFreeMb = Math.round(avail / 1024);
     }
     return status;
 }

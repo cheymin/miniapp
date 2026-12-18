@@ -21,6 +21,7 @@ import appsIcon from '../../../images/home/apps.png';
 import updateIcon from '../../../images/home/update.png';
 import settingsIcon from '../../../images/home/settings.png';
 import lockIcon from '../../../images/home/lock.png';
+import webuiIcon from '../../../images/home/webui.png';
 import defaultBg from '../../../images/desktop/loli_bg.png';
 import appIcon from '../../../app_icon.png';
 
@@ -41,6 +42,7 @@ const index = defineComponent({
             passwordHash: '',
             version: APP_VERSION,
             lockIcon: lockIcon,
+            webuiIcon: webuiIcon,
             clockTime: '00:00',
             clockDate: '',
             clockTimer: null as number | null,
@@ -81,6 +83,7 @@ const index = defineComponent({
                 { key: 'appsManage', name: '应用', icon: appsIcon },
                 { key: 'update', name: '更新', icon: updateIcon },
                 { key: 'settings', name: '设置', icon: settingsIcon },
+                { key: 'webui', name: 'WebUI', icon: webuiIcon },
                 { key: 'lock', name: '锁屏', icon: lockIcon },
             ],
         };
@@ -379,6 +382,9 @@ const index = defineComponent({
 
         openApp(key: string) {
             switch (key) {
+                case 'webui':
+                    $falcon.navTo('webui', {});
+                    break;
                 case 'ai':
                     $falcon.navTo('ai', {});
                     break;

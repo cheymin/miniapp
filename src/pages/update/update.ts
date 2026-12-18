@@ -28,9 +28,8 @@ interface ReleaseItem {
 }
 
 const MIRRORS: Mirror[] = [
-    { id: 'github', name: 'GitHub 直连', buttonName: 'github', enabled: false, urlPattern: '{url}' },
-    { id: 'ghproxy', name: 'ghproxy.net', buttonName: 'ghproxy', enabled: true, urlPattern: 'https://ghproxy.net/{url}' },
-    { id: 'langningchen', name: 'langningchen 源', buttonName: 'langning', enabled: true, urlPattern: 'https://proxy.langningchen.com/{url}' },
+    { id: 'langningchen', name: '镜像源', buttonName: '镜像源', enabled: true, urlPattern: 'https://proxy.langningchen.com/{url}' },
+    { id: 'github', name: '直连', buttonName: '直连', enabled: false, urlPattern: '{url}' },
 ];
 
 const CHECK_TIMEOUT = 15000;
@@ -61,8 +60,8 @@ const update = defineComponent({
             progressTimer: null as number | null,
 
             mirrors: MIRRORS,
-            selectedMirror: 'ghproxy',
-            currentMirror: MIRRORS[1],
+            selectedMirror: 'langningchen',
+            currentMirror: MIRRORS[0],
             useMirror: true,
             unlockInstall: false,
         };
@@ -190,18 +189,17 @@ const update = defineComponent({
             this.releaseNotes = release.notes || '暂无更新说明';
             this.downloadUrl = release.downloadUrl;
             this.fileSize = release.fileSize;
-            if (this.status !== 'downloading' && this.status !== 'installing' && this.status !== 'checking') {
+            if (this.status !== 'downloading' && this.status !== 'installing') {
                 const cmp = this.compareVersions(release.version, this.currentVersion);
-                if (cmp !== 0) {
+                if (!release.downloadUrl) {
                     this.status = 'available';
-                    this.hint = release.downloadUrl
-                        ? `已选择 v${release.version}，可下载安装`
-                        : `v${release.version} 没有可下载的安装包`;
+                    this.hint = `v${release.version} 没有可下载的安装包`;
+                } else if (cmp !== 0) {
+                    this.status = 'available';
+                    this.hint = `已选择 v${release.version}，可下载安装`;
                 } else {
                     this.status = 'updated';
-                    this.hint = release.downloadUrl
-                        ? `当前已是 v${release.version}，可重新安装`
-                        : `当前已是最新版本 v${this.currentVersion}`;
+                    this.hint = `当前已是 v${release.version}，可重新安装`;
                 }
             }
             this.$forceUpdate();

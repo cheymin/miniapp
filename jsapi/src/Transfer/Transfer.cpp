@@ -86,6 +86,26 @@ bool safeName(const std::string& name)
     return true;
 }
 
+bool removePathRecursive(const std::string& path)
+{
+    struct stat st{};
+    if (::lstat(path.c_str(), &st) != 0) return false;
+    if (!S_ISDIR(st.st_mode)) return ::unlink(path.c_str()) == 0;
+    DIR* dir = ::opendir(path.c_str());
+    if (!dir) return false;
+    bool ok = true;
+    dirent* entry = nullptr;
+    while ((entry = ::readdir(dir)) != nullptr)
+    {
+        std::string name = entry->d_name;
+        if (name == "." || name == "..") continue;
+        if (!removePathRecursive(path + "/" + name)) ok = false;
+    }
+    ::closedir(dir);
+    if (::rmdir(path.c_str()) != 0) ok = false;
+    return ok;
+}
+
 void writeAll(int fd, const char* data, size_t size)
 {
     size_t offset = 0;
@@ -265,128 +285,93 @@ const char* kPageHtml = R"HTMLPAGE(<!DOCTYPE html>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Pentool 文件快传</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#07070c;color:#f2f2f7;font-family:-apple-system,"PingFang SC",sans-serif;padding:16px}
+*{box-sizing:border-box}body{margin:0;background:#0a0b12;color:#f2f3ff;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;padding:18px;max-width:860px;margin:0 auto}
 h1{font-size:22px;margin:0 0 4px;letter-spacing:.5px}
-.addr{font-size:13px;color:#8e8e93;margin-bottom:14px}
-.card{background:#1c1c1e;border:1px solid #2c2c2e;border-radius:16px;padding:14px;margin-bottom:12px}
-h2{font-size:15px;margin:0 0 10px;color:#f2f2f7}
-input[type=text],input[type=password],textarea{width:100%;margin:5px 0 12px;padding:9px 11px;border-radius:10px;border:1px solid #3a3a3c;background:#111113;color:#f2f2f7;font-size:14px}
-textarea{min-height:74px;resize:vertical}
-input[type=file]{width:100%;color:#c7c7cc;font-size:13px}
-button{height:38px;padding:0 16px;border:0;border-radius:10px;background:#0a84ff;color:#fff;font-size:14px;font-weight:600}
-button.ghost{background:#2c2c2e;color:#d1d1d6}button:active{opacity:.8}
-ul{list-style:none;margin:0;padding:0}li{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid #2c2c2e}
-li:last-child{border-bottom:0}.name{font-size:14px;word-break:break-all}.size{font-size:11px;color:#8e8e93;margin-top:2px}
-a{color:#0a84ff;text-decoration:none;font-size:13px;margin-left:8px}
-.st{font-size:12px;color:#8e8e93;margin-top:8px}
-label{display:block;font-size:12px;color:#8e8e93;margin-top:6px}
-.tabs{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
-.tab{height:30px;padding:0 12px;border:0;border-radius:9px;background:#2c2c2e;color:#c7c7cc;font-size:12px;font-weight:500}
-.tab.on{background:#0a84ff;color:#fff}
-.panel{display:none}.panel.on{display:block}
-.row{display:flex;align-items:center;justify-content:space-between}
+.sub{font-size:12px;color:#7f86a8;margin-bottom:16px;word-break:break-all}
+.card{background:#151726;border:1px solid #242842;border-radius:16px;padding:14px;margin-bottom:12px}
+.card h2{font-size:14px;margin:0 0 10px;color:#eef1ff}
+.drop{display:flex;flex-direction:column;align-items:center;justify-content:center;border:1px dashed #3a3f66;border-radius:12px;padding:18px;background:#101221;text-align:center}
+.drop input{width:100%;color:#c7cbe8;font-size:13px;margin-bottom:10px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button{height:36px;padding:0 14px;border:0;border-radius:10px;background:#5b6cff;color:#fff;font-size:13px;font-weight:600;cursor:pointer}
+button.ghost{background:#232744;color:#cfd5ff}button.danger{background:#3a1e25;color:#ff8f98}button:active{opacity:.8}
+input[type=text]{height:36px;padding:0 11px;border-radius:10px;border:1px solid #333957;background:#0d0f1b;color:#f2f3ff;font-size:13px}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 4px;border-bottom:1px solid #23263c}
+li:last-child{border-bottom:0}
+.file-main{display:flex;align-items:center;gap:10px;min-width:0}
+.icon{width:34px;height:34px;border-radius:10px;background:#232744;display:flex;align-items:center;justify-content:center;font-size:15px;flex:0 0 auto}
+.name{font-size:14px;word-break:break-all}
+.meta{font-size:11px;color:#7f86a8;margin-top:2px}
+.ops{display:flex;gap:6px;flex:0 0 auto}
+.ops button{height:30px;padding:0 10px;font-size:12px;border-radius:8px;background:#232744;color:#cfd5ff;font-weight:500}
+.ops button.del{background:#3a1e25;color:#ff8f98}
+.st{font-size:12px;color:#8f96b8;margin-top:8px;min-height:16px}
+.empty{text-align:center;color:#7f86a8;font-size:13px;padding:24px 0}
+@media(max-width:520px){li{align-items:flex-start;flex-direction:column}.ops{width:100%}.ops button{flex:1}}
 </style></head><body>
 <h1>Pentool 文件快传</h1>
-<div class="addr" id="addr">共享目录：__ROOT__</div>
+<div class="sub">共享目录：__ROOT__</div>
 
 <div class="card">
-  <input type="file" id="f" multiple>
-  <div style="margin-top:10px;display:flex;gap:8px"><button onclick="up()">上传到笔</button>
-  <button class="ghost" onclick="load()">刷新列表</button></div>
+  <div class="drop">
+    <input type="file" id="f" multiple>
+    <div class="actions">
+      <button onclick="up()">上传文件</button>
+      <button class="ghost" onclick="load()">刷新列表</button>
+    </div>
+  </div>
   <div class="st" id="st"></div>
 </div>
 
-<div class="card"><h2>共享文件</h2><ul id="list"></ul></div>
-
-<div class="card"><h2>网页设置</h2>
-  <div class="tabs">
-    <button class="tab on" id="tab-ai" onclick="showTab('ai')">AI 接口</button>
-    <button class="tab" id="tab-model" onclick="showTab('model')">模型参数</button>
-    <button class="tab" id="tab-app" onclick="showTab('app')">应用设置</button>
+<div class="card">
+  <h2>共享文件</h2>
+  <div class="actions" style="margin-bottom:10px">
+    <input type="text" id="folderName" placeholder="新建文件夹名称" style="flex:1;min-width:140px">
+    <button class="ghost" onclick="mkdir()">新建文件夹</button>
   </div>
-
-  <div class="panel on" id="panel-ai">
-    <label>API 密钥</label><input type="password" id="apiKey" placeholder="sk-...">
-    <label>基础 URL</label><input type="text" id="baseUrl" placeholder="https://api.deepseek.com/">
-    <label>模型名称</label><input type="text" id="modelName" placeholder="deepseek-chat">
-  </div>
-
-  <div class="panel" id="panel-model">
-    <label>最大 Token 数</label><input type="text" id="maxTokens" placeholder="1000">
-    <label>温度（0 - 1）</label><input type="text" id="temperature" placeholder="0.7">
-    <label>Top-P（0 - 1）</label><input type="text" id="topP" placeholder="1.0">
-    <label>系统提示词</label><textarea id="systemPrompt" placeholder="你是 Pentool 助手…"></textarea>
-  </div>
-
-  <div class="panel" id="panel-app">
-    <label>图库默认目录</label><input type="text" id="galleryDir" placeholder="/userdisk">
-    <label>查看器工具条隐藏毫秒（0 = 永久隐藏）</label><input type="text" id="viewerBarHideMs" placeholder="2000">
-    <label>桌面背景路径</label><input type="text" id="desktopBackground" placeholder="留空使用默认背景">
-    <label style="display:flex;align-items:center;gap:8px;margin-top:10px"><input type="checkbox" id="viewerSwipe" style="width:auto;height:auto">允许滑动切换图片</label>
-  </div>
-
-  <div style="margin-top:12px"><button onclick="save()">保存设置</button><div class="st" id="sst"></div></div>
+  <ul id="list"></ul>
 </div>
 
 <script>
 function fmt(n){if(n<1024)return n+' B';if(n<1048576)return (n/1024).toFixed(1)+' K';if(n<1073741824)return (n/1048576).toFixed(1)+' M';return (n/1073741824).toFixed(1)+' G'}
-function showTab(name){
-  ['ai','model','app'].forEach(function(k){
-    document.getElementById('tab-'+k).className='tab'+(k===name?' on':'');
-    document.getElementById('panel-'+k).className='panel'+(k===name?' on':'');
-  });
-}
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function setSt(t){document.getElementById('st').textContent=t}
 function load(){fetch('/api/list').then(r=>r.json()).then(d=>{
   var ul=document.getElementById('list');ul.innerHTML='';
   (d.files||[]).forEach(function(f){
     var li=document.createElement('li');
-    li.innerHTML='<div><div class="name">'+f.name+'</div><div class="size">'+fmt(f.size)+'</div></div>'+
-      '<div><a href="/download?name='+encodeURIComponent(f.name)+'">下载</a>'+
-      '<a href="#" onclick="del(\''+encodeURIComponent(f.name)+'\');return false" style="color:#ff6961">删除</a></div>';
+    var icon=f.dir?'📁':'📄';
+    var meta=f.dir?'文件夹':fmt(f.size);
+    li.innerHTML='<div class="file-main"><div class="icon">'+icon+'</div><div><div class="name">'+esc(f.name)+'</div><div class="meta">'+meta+'</div></div></div>'+
+      '<div class="ops">'+(f.dir?'':'<button onclick="location.href=\'/download?name='+encodeURIComponent(f.name)+'\'">下载</button>')+
+      '<button onclick="renameFile(\''+encodeURIComponent(f.name)+'\')">重命名</button>'+
+      '<button class="del" onclick="del(\''+encodeURIComponent(f.name)+'\')">删除</button></div>';
     ul.appendChild(li);
   });
-  if(!(d.files||[]).length)ul.innerHTML='<li><span class="size">暂无文件</span></li>';
-})}
-function del(name){if(!confirm('删除 '+decodeURIComponent(name)+' ?'))return;fetch('/api/delete?name='+name).then(load)}
+  if(!(d.files||[]).length)ul.innerHTML='<div class="empty">共享目录还是空的，先上传一个文件吧</div>';
+}).catch(e=>setSt('读取列表失败：'+e))}
+function del(name){if(!confirm('确定删除 '+decodeURIComponent(name)+' ？'))return;fetch('/api/delete?name='+name).then(load)}
+function renameFile(name){
+  var target=prompt('重命名为：',decodeURIComponent(name));
+  if(!target||target===decodeURIComponent(name))return;
+  fetch('/api/rename?name='+name+'&to='+encodeURIComponent(target)).then(r=>r.json()).then(d=>{if(!d.ok)setSt('重命名失败');load()});
+}
+function mkdir(){
+  var name=document.getElementById('folderName').value.trim();if(!name)return;
+  fetch('/api/mkdir?name='+encodeURIComponent(name)).then(r=>r.json()).then(d=>{
+    if(d.ok){document.getElementById('folderName').value='';setSt('已创建文件夹');}else setSt('创建失败');load();
+  });
+}
 function up(){
   var files=document.getElementById('f').files;if(!files.length)return;
   var fd=new FormData();for(var i=0;i<files.length;i++)fd.append('file',files[i]);
-  document.getElementById('st').textContent='上传中…';
+  setSt('上传中…');
   fetch('/api/upload',{method:'POST',body:fd}).then(r=>r.json()).then(d=>{
-    document.getElementById('st').textContent=d.ok?('已上传 '+(d.count||0)+' 个文件'):('失败：'+(d.error||'未知错误'));load();
-  }).catch(e=>{document.getElementById('st').textContent='上传失败：'+e});
+    setSt(d.ok?('已上传 '+(d.count||0)+' 个文件'):('失败：'+(d.error||'未知错误')));load();
+  }).catch(e=>setSt('上传失败：'+e));
 }
-function loadSettings(){fetch('/api/settings').then(r=>r.json()).then(d=>{
-  document.getElementById('apiKey').value=d.apiKey||'';
-  document.getElementById('baseUrl').value=d.baseUrl||'';
-  document.getElementById('modelName').value=d.modelName||'';
-  document.getElementById('maxTokens').value=String(d.maxTokens===undefined?1000:d.maxTokens);
-  document.getElementById('temperature').value=String(d.temperature===undefined?0.7:d.temperature);
-  document.getElementById('topP').value=String(d.topP===undefined?1.0:d.topP);
-  document.getElementById('systemPrompt').value=d.systemPrompt||'';
-  document.getElementById('galleryDir').value=d.galleryDir||'';
-  document.getElementById('viewerBarHideMs').value=String(d.viewerBarHideMs===undefined?2000:d.viewerBarHideMs);
-  document.getElementById('viewerSwipe').checked=d.viewerSwipe!==false;
-  document.getElementById('desktopBackground').value=d.desktopBackground||'';
-})}
-function save(){
-  var body={apiKey:document.getElementById('apiKey').value,
-    baseUrl:document.getElementById('baseUrl').value,
-    modelName:document.getElementById('modelName').value,
-    maxTokens:Number(document.getElementById('maxTokens').value)||1000,
-    temperature:Number(document.getElementById('temperature').value),
-    topP:Number(document.getElementById('topP').value),
-    systemPrompt:document.getElementById('systemPrompt').value,
-    galleryDir:document.getElementById('galleryDir').value,
-    viewerBarHideMs:Number(document.getElementById('viewerBarHideMs').value)||0,
-    viewerSwipe:document.getElementById('viewerSwipe').checked,
-    desktopBackground:document.getElementById('desktopBackground').value};
-  if(!Number.isFinite(body.temperature))body.temperature=0.7;
-  if(!Number.isFinite(body.topP))body.topP=1.0;
-  fetch('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
-    .then(r=>r.json()).then(d=>{document.getElementById('sst').textContent=d.ok?'已保存到 AI 配置':'保存失败'});
-}
-load();loadSettings();
+load();
 </script></body></html>)HTMLPAGE";
 
 struct Request
@@ -687,17 +672,45 @@ void TransferServer::handleClient(int fd)
                 std::lock_guard<std::mutex> lock(mutex);
                 rootCopy = shareRoot;
             }
-            std::string full = rootCopy + "/" + name;
-            ok = ::unlink(full.c_str()) == 0;
+            ok = removePathRecursive(rootCopy + "/" + name);
         }
         std::string body = std::string("{\"ok\":") + (ok ? "true" : "false") + "}";
         respond(fd, 200, "OK", "application/json; charset=utf-8", body);
         return;
     }
-    if (req.path == "/api/settings")
+    if (req.path == "/api/mkdir" && req.method == "GET")
     {
-        if (req.method == "GET") serveSettings(fd);
-        else saveSettings(fd, req.body);
+        std::string name = queryParam(req.query, "name");
+        bool ok = false;
+        if (safeName(name))
+        {
+            std::string rootCopy;
+            {
+                std::lock_guard<std::mutex> lock(mutex);
+                rootCopy = shareRoot;
+            }
+            ok = ::mkdir((rootCopy + "/" + name).c_str(), 0755) == 0;
+        }
+        std::string body = std::string("{\"ok\":") + (ok ? "true" : "false") + "}";
+        respond(fd, 200, "OK", "application/json; charset=utf-8", body);
+        return;
+    }
+    if (req.path == "/api/rename" && req.method == "GET")
+    {
+        std::string name = queryParam(req.query, "name");
+        std::string target = queryParam(req.query, "to");
+        bool ok = false;
+        if (safeName(name) && safeName(target))
+        {
+            std::string rootCopy;
+            {
+                std::lock_guard<std::mutex> lock(mutex);
+                rootCopy = shareRoot;
+            }
+            ok = ::rename((rootCopy + "/" + name).c_str(), (rootCopy + "/" + target).c_str()) == 0;
+        }
+        std::string body = std::string("{\"ok\":") + (ok ? "true" : "false") + "}";
+        respond(fd, 200, "OK", "application/json; charset=utf-8", body);
         return;
     }
     if (req.path == "/api/upload" && req.method == "POST")
@@ -717,7 +730,7 @@ void TransferServer::serveList(int fd)
         rootCopy = shareRoot;
     }
 
-    struct Entry { std::string name; long long size; };
+    struct Entry { std::string name; long long size; bool dir; };
     std::vector<Entry> entries;
     DIR* dir = ::opendir(rootCopy.c_str());
     if (dir)
@@ -730,12 +743,16 @@ void TransferServer::serveList(int fd)
             if (name.size() && name[0] == '.') continue;
             std::string full = rootCopy + "/" + name;
             struct stat info{};
-            if (::stat(full.c_str(), &info) != 0 || !S_ISREG(info.st_mode)) continue;
-            entries.push_back({name, static_cast<long long>(info.st_size)});
+            if (::stat(full.c_str(), &info) != 0) continue;
+            if (!S_ISREG(info.st_mode) && !S_ISDIR(info.st_mode)) continue;
+            entries.push_back({name, S_ISDIR(info.st_mode) ? 0 : static_cast<long long>(info.st_size), S_ISDIR(info.st_mode)});
         }
         ::closedir(dir);
     }
-    std::sort(entries.begin(), entries.end(), [](const Entry& a, const Entry& b) { return a.name < b.name; });
+    std::sort(entries.begin(), entries.end(), [](const Entry& a, const Entry& b) {
+        if (a.dir != b.dir) return a.dir > b.dir;
+        return a.name < b.name;
+    });
 
     std::string body = "{\"files\":[";
     for (size_t i = 0; i < entries.size(); ++i)
@@ -743,7 +760,8 @@ void TransferServer::serveList(int fd)
         if (i) body += ",";
         body += "{\"name\":\"" + jsonEscape(entries[i].name) + "\",\"size\":" +
                 std::to_string(entries[i].size) + ",\"sizeText\":\"" +
-                humanSize(entries[i].size) + "\"}";
+                humanSize(entries[i].size) + "\",\"dir\":" +
+                (entries[i].dir ? "true" : "false") + "}";
     }
     body += "]}";
     respond(fd, 200, "OK", "application/json; charset=utf-8", body);
