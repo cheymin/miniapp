@@ -64,8 +64,8 @@ jobs:
       - name: Sync current version to update page
         run: |
           VERSION=$(grep '"version"' ./package.json | head -1 | sed 's/.*"version": *"\([^"]*\)".*/\1/')
-          sed -i "s/const CURRENT_VERSION = '[^']*';/const CURRENT_VERSION = '${VERSION}';/" src/pages/update/update.ts
-          grep CURRENT_VERSION src/pages/update/update.ts
+          sed -i "s/export const APP_VERSION = '[^']*';/export const APP_VERSION = '${VERSION}';/" src/utils/appInfo.ts
+          grep "APP_VERSION" src/utils/appInfo.ts
 
       - name: Build
         run: |
