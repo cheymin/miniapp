@@ -20,6 +20,7 @@ import * as langningchen from './langningchen';
 export declare class AI {
     static initialize(): void;
     static getCurrentPath(): langningchen.ConversationNode[];
+    static getConversationTree(): langningchen.ConversationNode[];
     static getChildNodes(nodeId: string): string[];
     static switchToNode(nodeId: string): void;
     static getCurrentNodeId(): string;
@@ -37,6 +38,9 @@ export declare class AI {
     static loadConversation(conversationId: string): Promise<void>;
     static deleteConversation(conversationId: string): Promise<void>;
     static updateConversationTitle(conversationId: string, title: string): Promise<void>;
+
+    static hasLegacyData(): boolean;
+    static migrateLegacy(): Promise<{ migrated: boolean; conversations: number; nodes: number; settings: boolean }>;
 
     static setSettings(apiKey: string, baseUrl: string, modelName: string, maxTokens: number, temperature: number, topP: number, systemPrompt: string): void;
     static getSettings(): langningchen.SettingsResponse;

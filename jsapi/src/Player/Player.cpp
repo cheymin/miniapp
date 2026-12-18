@@ -161,7 +161,7 @@ bool PlayerCore::open(const std::string& videoUrl, const std::string& audioUrl,
 {
     stopProcesses(true);
 
-    if (videoUrl.empty()) return false;
+    if (videoUrl.empty() && audioUrl.empty()) return false;
 
     std::string ffmpeg = findFfmpeg();
     if (ffmpeg.empty())
@@ -185,15 +185,23 @@ bool PlayerCore::open(const std::string& videoUrl, const std::string& audioUrl,
     stopping = false;
     frames = 0;
 
-    if (!startVideo(startPosition))
+    if (!videoUrl.empty())
     {
-        std::lock_guard<std::mutex> lock(mutex);
-        if (lastError.empty()) lastError = "启动视频解码失败";
-        return false;
+        if (!startVideo(startPosition))
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            if (lastError.empty()) lastError = "启动视频解码失败";
+            return false;
+        }
     }
     if (!audioSource.empty())
     {
-        startAudio(startPosition);
+        if (!startAudio(startPosition) && videoUrl.empty())
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            if (lastError.empty()) lastError = "启动音频解码失败";
+            return false;
+        }
     }
 
     basePositionMs = startPosition;
@@ -414,6 +422,17 @@ bool PlayerCore::startAudio(int64_t startMs)
                 audioFd = -1;
             }
             audioOut.close();
+            if (!stopping)
+            {
+                int64_t elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+                    std::chrono::steady_clock::now() - resumeAt).count();
+                int64_t finalPosition = basePositionMs.load() + elapsed;
+                if (mediaDuration > 0 && finalPosition > mediaDuration) finalPosition = mediaDuration;
+                basePositionMs = finalPosition;
+                eof = true;
+                playing = false;
+                paused = false;
+            }
         });
         return true;
     }
@@ -448,6 +467,17 @@ bool PlayerCore::startAudio(int64_t startMs)
         int status = 0;
         ::waitpid(decoder, &status, 0);
         ::waitpid(sink, &status, 0);
+        if (!stopping)
+        {
+            int64_t elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now() - resumeAt).count();
+            int64_t finalPosition = basePositionMs.load() + elapsed;
+            if (mediaDuration > 0 && finalPosition > mediaDuration) finalPosition = mediaDuration;
+            basePositionMs = finalPosition;
+            eof = true;
+            playing = false;
+            paused = false;
+        }
     });
     return true;
 }
@@ -495,9 +525,11 @@ bool PlayerCore::control(const std::string& action, double value)
         int64_t target = static_cast<int64_t>(value);
         if (target < 0) target = 0;
         bool wasPaused = paused;
+        bool hasVideo = false;
         bool hasAudio = false;
         {
             std::lock_guard<std::mutex> lock(mutex);
+            hasVideo = !videoSource.empty();
             hasAudio = !audioSource.empty();
         }
 
@@ -510,8 +542,9 @@ bool PlayerCore::control(const std::string& action, double value)
             std::lock_guard<std::mutex> lock(mutex);
             startPosition = target;
         }
-        if (!startVideo(target)) return false;
-        if (hasAudio) startAudio(target);
+        if (hasVideo && !startVideo(target)) return false;
+        if (hasAudio && !startAudio(target) && !hasVideo) return false;
+        if (!hasVideo && !hasAudio) return false;
 
         basePositionMs = target;
         resumeAt = std::chrono::steady_clock::now();
@@ -563,6 +596,10 @@ void PlayerCore::joinWorkers()
 
 int64_t PlayerCore::positionMs() const
 {
+    if (eof && mediaDuration > 0)
+    {
+        return mediaDuration;
+    }
     if (!playing)
     {
         return basePositionMs;

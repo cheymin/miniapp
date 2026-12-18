@@ -67,6 +67,72 @@ void JSAI::getCurrentPath(JQFunctionInfo &info)
         info.GetReturnValue().ThrowInternalError(e.what());
     }
 }
+void JSAI::getConversationTree(JQFunctionInfo &info)
+{
+    try
+    {
+        AI *ai = getAIObject();
+        ASSERT(ai != nullptr);
+        ASSERT(info.Length() == 0);
+        std::vector<ConversationNode> nodes = ai->getConversationTree();
+        Bson::array result;
+        for (const auto &msg : nodes)
+        {
+            Bson::object msgObj = {
+                {"id", msg.id},
+                {"role", msg.role},
+                {"stopReason", msg.stopReason},
+                {"content", msg.content},
+                {"parentId", msg.parentId},
+                {"timestamp", std::to_string(msg.timestamp)}};
+            Bson::array childIds;
+            for (const auto &childId : msg.childIds)
+                childIds.push_back(childId);
+            msgObj["childIds"] = childIds;
+            result.push_back(msgObj);
+        }
+        info.GetReturnValue().Set(result);
+    }
+    catch (const std::exception &e)
+    {
+        info.GetReturnValue().ThrowInternalError(e.what());
+    }
+}
+
+void JSAI::hasLegacyData(JQFunctionInfo &info)
+{
+    try
+    {
+        AI *ai = getAIObject();
+        ASSERT(ai != nullptr);
+        ASSERT(info.Length() == 0);
+        info.GetReturnValue().Set(ai->hasLegacyData());
+    }
+    catch (const std::exception &e)
+    {
+        info.GetReturnValue().ThrowInternalError(e.what());
+    }
+}
+
+void JSAI::migrateLegacy(JQAsyncInfo &info)
+{
+    try
+    {
+        ASSERT(AIObject != nullptr);
+        ASSERT(info.Length() == 0);
+        nlohmann::json result = AIObject->migrateLegacy();
+        info.post(Bson::object{
+            {"migrated", result.value("migrated", false)},
+            {"conversations", result.value("conversations", 0)},
+            {"nodes", result.value("nodes", 0)},
+            {"settings", result.value("settings", false)}});
+    }
+    catch (const std::exception &e)
+    {
+        info.postError(e.what());
+    }
+}
+
 void JSAI::getChildNodes(JQFunctionInfo &info)
 {
     try
@@ -371,6 +437,9 @@ extern JSValue createAI(JQModuleEnv *env)
 
     tpl->SetProtoMethod("initialize", &JSAI::initialize);
     tpl->SetProtoMethod("getCurrentPath", &JSAI::getCurrentPath);
+    tpl->SetProtoMethod("getConversationTree", &JSAI::getConversationTree);
+    tpl->SetProtoMethod("hasLegacyData", &JSAI::hasLegacyData);
+    tpl->SetProtoMethodPromise("migrateLegacy", &JSAI::migrateLegacy);
     tpl->SetProtoMethod("getChildNodes", &JSAI::getChildNodes);
     tpl->SetProtoMethod("switchToNode", &JSAI::switchToNode);
     tpl->SetProtoMethod("getCurrentNodeId", &JSAI::getCurrentNodeId);

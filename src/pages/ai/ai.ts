@@ -1,24 +1,9 @@
-// Copyright (C) 2025 Langning Chen
-// 
-// This file is part of miniapp.
-// 
-// miniapp is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-// 
-// miniapp is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-// GNU General Public License for more details.
-// 
-// You should have received a copy of the GNU General Public License
-// along with miniapp.  If not, see <https://www.gnu.org/licenses/>.
+// AI 对话页：JSON 存储（/userdisk/.cheymin/chat）、旧库迁移、分支切换与对话导航。
 
 import { defineComponent } from 'vue';
 import { AI } from 'langningchen';
 import { ROLE, ConversationNode, STOP_REASON } from '../../@types/langningchen';
-import { showError } from '../../components/ToastMessage';
+import { showError, showSuccess } from '../../components/ToastMessage';
 import { showLoading, hideLoading } from '../../components/Loading';
 import { openSystemInput } from '../../utils/systemInput';
 
@@ -34,19 +19,26 @@ const ai = defineComponent({
             isStreaming: false,
             messages: [] as ConversationNode[],
             jumpToMessageId: '',
-
+            highlightMessageId: '',
+            hasLegacy: false,
+            migrating: false,
+            streamScrollTimer: null as number | null,
             currentConversationId: '',
         };
     },
 
     created() {
-        this.$page.on("show", this.onPageShow);
+        this.$page.on('show', this.onPageShow);
     },
     destroyed() {
-        this.$page.off("show", this.onPageShow);
+        this.$page.off('show', this.onPageShow);
     },
     unmounted() {
-        this.$page.off("show", this.onPageShow);
+        this.$page.off('show', this.onPageShow);
+        if (this.streamScrollTimer !== null) {
+            clearTimeout(this.streamScrollTimer);
+            this.streamScrollTimer = null;
+        }
         hideLoading();
     },
 
@@ -54,10 +46,12 @@ const ai = defineComponent({
         try {
             AI.initialize();
             this.aiInitialized = true;
+            this.refreshLegacyState();
             this.refreshMessages();
             AI.on('ai_stream', (data: string) => {
                 if (data) { hideLoading(); }
                 this.streamingContent += data;
+                this.scheduleStreamScroll();
                 this.$forceUpdate();
             });
             $falcon.on<string>('jump', this.jumpHandler);
@@ -68,7 +62,7 @@ const ai = defineComponent({
 
     computed: {
         displayMessages(): ConversationNode[] {
-            let messages = this.messages;
+            let messages = this.messages.map((msg) => ({ ...msg, childIds: [...msg.childIds] }));
             if (this.jumpToMessageId) {
                 const jumpIndex = messages.findIndex(msg => msg.id === this.jumpToMessageId);
                 if (jumpIndex !== -1) {
@@ -86,10 +80,10 @@ const ai = defineComponent({
                     lastMessage.childIds.push(tempId);
                     const streamingMessage: ConversationNode = {
                         role: ROLE.ROLE_ASSISTANT,
-                        content: '',
+                        content: this.streamingContent,
                         timestamp: new Date().toISOString(),
-                        id: '',
-                        parentId: '',
+                        id: tempId,
+                        parentId: lastMessage.id,
                         childIds: [],
                         stopReason: STOP_REASON.STOP_REASON_NONE
                     };
@@ -104,37 +98,83 @@ const ai = defineComponent({
     },
 
     methods: {
+        scheduleStreamScroll() {
+            if (this.streamScrollTimer !== null) { return; }
+            this.streamScrollTimer = setTimeout(() => {
+                this.streamScrollTimer = null;
+                this.scrollToBottom();
+            }, 180) as unknown as number;
+        },
+
         scrollToBottom() {
             const doScroll = () => {
                 const scroller = this.$refs.messageScroller as any;
-                if (!scroller) { return; }
+                const anchor = this.$refs.bottomAnchor as any;
+                const dom: any = (typeof $dom !== 'undefined' ? $dom : (globalThis as any).$dom);
                 try {
-                    if (typeof scroller.scrollTo === 'function') {
-                        // 不同运行时对 scroller 的参数命名不一致，同时给出 offset 和 x/y
-                        scroller.scrollTo({ offset: 100000, x: 0, y: 100000, animated: false });
-                    } else if (scroller.$el && typeof scroller.$el.scrollTo === 'function') {
-                        scroller.$el.scrollTo({ offset: 100000, x: 0, y: 100000, animated: false });
+                    if (dom && typeof dom.scrollToElement === 'function' && anchor) {
+                        dom.scrollToElement(anchor, { offset: 0, animated: false });
+                    } else if (scroller) {
+                        if (typeof scroller.scrollTo === 'function') {
+                            scroller.scrollTo({ offset: 100000, x: 0, y: 100000, animated: false });
+                        } else if (scroller.$el && typeof scroller.$el.scrollTo === 'function') {
+                            scroller.$el.scrollTo({ offset: 100000, x: 0, y: 100000, animated: false });
+                        }
                     }
                 } catch (e) {
                     // 忽略滚动异常，不影响对话
                 }
             };
-            // 内容刚更新时布局还没完成，多滚动几次保证到底
             [0, 60, 200, 500].forEach((delay) => setTimeout(doScroll, delay));
         },
 
         onPageShow() {
+            this.refreshLegacyState();
             this.refreshMessages();
         },
 
-        jumpHandler(e: { data: string; }) {
-            this.jumpToMessageId = e.data;
+        refreshLegacyState() {
+            try {
+                this.hasLegacy = !!AI.hasLegacyData();
+            } catch {
+                this.hasLegacy = false;
+            }
             this.$forceUpdate();
+        },
+
+        async migrateLegacy() {
+            if (this.migrating) { return; }
+            this.migrating = true;
+            this.$forceUpdate();
+            try {
+                const result = await AI.migrateLegacy();
+                this.hasLegacy = !!AI.hasLegacyData();
+                this.refreshMessages();
+                if (result && result.migrated) {
+                    showSuccess(`已迁移 ${result.conversations} 个对话、${result.nodes} 条消息到 JSON`);
+                } else {
+                    showError('未找到可迁移的数据');
+                }
+            } catch (e) {
+                showError(e as string || '迁移失败');
+            } finally {
+                this.migrating = false;
+                this.$forceUpdate();
+            }
+        },
+
+        jumpHandler(e: { data: string; }) {
+            this.jumpToMessageId = '';
+            this.highlightMessageId = e.data || '';
+            this.refreshMessages();
+            this.scrollToBottom();
         },
 
         refreshMessages() {
             try {
                 this.messages = AI.getCurrentPath().map((node: ConversationNode) => ({ ...node, childIds: [...node.childIds] }));
+                this.currentConversationId = AI.getCurrentConversationId();
+                this.$forceUpdate();
             } catch (e) {
                 showError(e as string || '获取消息失败');
             }
@@ -146,15 +186,17 @@ const ai = defineComponent({
             userMessage = userMessage.trim();
 
             this.streamingContent = '';
+            this.highlightMessageId = '';
+            this.currentInput = '';
+            this.$forceUpdate();
 
             AI.addUserMessage(userMessage).then(() => {
                 this.refreshMessages();
-                this.$forceUpdate();
+                this.scrollToBottom();
                 this.generateResponse();
             }).catch((e) => {
                 showError(e as string || '添加用户消息失败');
             });
-            this.currentInput = '';
         },
 
         async generateResponse() {
@@ -162,13 +204,15 @@ const ai = defineComponent({
             showLoading();
             AI.generateResponse().then(() => {
                 this.refreshMessages();
-                this.$forceUpdate();
+                this.scrollToBottom();
             }).catch((e) => {
                 showError(e as string || '生成响应失败');
             }).finally(() => {
                 hideLoading();
                 this.isStreaming = false;
                 this.streamingContent = '';
+                this.refreshMessages();
+                this.$forceUpdate();
             });
         },
 
@@ -192,14 +236,8 @@ const ai = defineComponent({
                 (value) => {
                     this.currentInput = value;
                     this.$forceUpdate();
-                    this.sendMessage(value);
                 }
             );
-        },
-
-        openSettings() {
-            if (this.isStreaming) return;
-            $falcon.navTo('aiSettings', {});
         },
 
         openHistory() {
@@ -215,7 +253,9 @@ const ai = defineComponent({
         async regenerateMessage(messageId: string) {
             if (this.isStreaming) return;
             try {
-                AI.switchToNode(this.getMessage(messageId)!.parentId);
+                const message = this.getMessage(messageId);
+                if (!message) { return; }
+                AI.switchToNode(message.parentId);
                 this.generateResponse();
             } catch (e) {
                 showError(e as string || '切换消息失败');
@@ -224,7 +264,8 @@ const ai = defineComponent({
 
         switchVariant(messageId: string, direction: number) {
             if (this.isStreaming) return;
-            const message = this.getMessage(messageId)!;
+            const message = this.getMessage(messageId);
+            if (!message) { return; }
             const parentMessage = this.getMessage(message.parentId);
             if (!parentMessage) return;
             const currentIndex = parentMessage.childIds.indexOf(messageId);
@@ -232,11 +273,16 @@ const ai = defineComponent({
             if (newIndex >= 0 && newIndex < parentMessage.childIds.length) {
                 try {
                     let newId = parentMessage.childIds[newIndex];
-                    while (AI.getChildNodes(newId).length > 0) {
-                        newId = AI.getChildNodes(newId)[0];
+                    // 顺着该分支最后一个子节点下探，避免总是偏向第一条旧分支
+                    while (true) {
+                        const children = AI.getChildNodes(newId);
+                        if (!children || !children.length) { break; }
+                        newId = children[children.length - 1];
                     }
                     AI.switchToNode(newId);
+                    this.highlightMessageId = '';
                     this.refreshMessages();
+                    this.scrollToBottom();
                     this.$forceUpdate();
                 } catch (e) {
                     showError(e as string || '切换消息失败');
@@ -250,7 +296,8 @@ const ai = defineComponent({
 
         canGoVariant(messageId: string, direction: number): boolean {
             if (this.isStreaming) return false;
-            const message = this.getMessage(messageId)!;
+            const message = this.getMessage(messageId);
+            if (!message) { return false; }
             const parentMessage = this.getMessage(message.parentId);
             if (!parentMessage) return false;
 
@@ -264,7 +311,8 @@ const ai = defineComponent({
 
         editUserMessage(messageId: string) {
             if (this.isStreaming) return;
-            const message = this.getMessage(messageId)!;
+            const message = this.getMessage(messageId);
+            if (!message) { return; }
             openSystemInput(
                 () => message.content,
                 (newContent) => {
@@ -281,9 +329,10 @@ const ai = defineComponent({
         },
 
         getVariantInfo(messageId: string): string {
-            const message = this.getMessage(messageId)!;
+            const message = this.getMessage(messageId);
+            if (!message) { return '1/1'; }
             const parentMessage = this.getMessage(message.parentId);
-            if (!parentMessage) return "1/1";
+            if (!parentMessage) return '1/1';
 
             const currentIndex = parentMessage.childIds.indexOf(messageId);
             return `${currentIndex + 1}/${parentMessage.childIds.length}`;

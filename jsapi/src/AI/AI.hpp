@@ -68,6 +68,9 @@ public:
 
     std::vector<std::string> getChildren(const std::string &nodeId);
     std::vector<ConversationNode> getCurrentPath();
+    std::vector<ConversationNode> getConversationTree();
+    bool hasLegacyData();
+    nlohmann::json migrateLegacy();
     std::string getCurrentNodeId() const;
     std::string getRootNodeId() const;
     std::string getConversationId() const;

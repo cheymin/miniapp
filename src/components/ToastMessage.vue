@@ -1,82 +1,110 @@
-<!--
-    Copyright (C) 2025 Langning Chen
-
-    This file is part of miniapp.
-
-    miniapp is free software: you can redistribute it and/or modify
-    it under the terms of the GNU General Public License as published by
-    the Free Software Foundation, either version 3 of the License, or
-    (at your option) any later version.
-
-    miniapp is distributed in the hope that it will be useful,
-    but WITHOUT ANY WARRANTY; without even the implied warranty of
-    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-    GNU General Public License for more details.
-
-    You should have received a copy of the GNU General Public License
-    along with miniapp.  If not, see <https://www.gnu.org/licenses/>.
--->
-
 <template>
-    <div v-if="isVisible" :class="'toast-message toast-' + type" :style="animationStyle" @click="onToastClick">
-        <text class="toast-text">{{ message }}</text>
+    <div v-if="isVisible" class="toast-mask" @click="onToastClick">
+        <div :class="'toast-dialog toast-' + type" @click.stop>
+            <div class="toast-head">
+                <text :class="'toast-badge toast-badge-' + type">{{ badge }}</text>
+                <text class="toast-title">{{ title }}</text>
+            </div>
+            <text class="toast-text">{{ message }}</text>
+            <div class="toast-actions">
+                <text class="toast-btn" @click.stop="onToastClick">确定</text>
+            </div>
+        </div>
     </div>
 </template>
 
 <style lang="less" scoped>
-.toast-message {
+.toast-mask {
     position: fixed;
-    bottom: 0;
     left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
     width: 560px;
-    min-height: 40px;
-    max-height: 120px;
+    height: 170px;
+    background-color: rgba(0, 0, 0, 0.62);
     display: flex;
     align-items: center;
     justify-content: center;
     z-index: 9999;
-    transition: all 0.3s ease;
-    padding: 8px 16px;
-    box-sizing: border-box;
 }
 
-.toast-error {
-    background-color: #dc3545;
+.toast-dialog {
+    width: 300px;
+    max-height: 150px;
+    padding: 10px 12px;
+    background-color: #1c1c1e;
+    border-width: 1px;
+    border-color: #3a3a3c;
+    border-radius: 14px;
+    display: flex;
+    flex-direction: column;
 }
 
-.toast-warning {
-    background-color: #ffc107;
+.toast-head {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
 }
 
-.toast-success {
-    background-color: #28a745;
+.toast-badge {
+    height: 18px;
+    line-height: 18px;
+    padding: 0 7px;
+    margin-right: 6px;
+    font-size: 9px;
+    font-weight: bold;
+    border-radius: 6px;
+    color: #ffffff;
+    background-color: #0a84ff;
 }
 
-.toast-info {
-    background-color: #17a2b8;
+.toast-badge-success {
+    background-color: #34c759;
+}
+
+.toast-badge-error {
+    background-color: #ff453a;
+}
+
+.toast-badge-warning {
+    background-color: #ff9f0a;
+}
+
+.toast-badge-info {
+    background-color: #0a84ff;
+}
+
+.toast-title {
+    font-size: 13px;
+    font-weight: bold;
+    color: #f5f5f7;
 }
 
 .toast-text {
-    color: #ffffff;
-    font-size: 18px;
-    text-align: center;
+    margin-top: 6px;
+    font-size: 11px;
+    line-height: 17px;
+    color: #c7c7cc;
+}
+
+.toast-actions {
+    margin-top: 8px;
+    display: flex;
+    flex-direction: row;
+    justify-content: flex-end;
+}
+
+.toast-btn {
+    height: 24px;
+    padding: 0 16px;
     line-height: 24px;
-    flex: 1;
-}
-
-.toast-enter {
-    transform: translateY(100%);
-    opacity: 0;
-}
-
-.toast-show {
-    transform: translateY(0%);
-    opacity: 1;
-}
-
-.toast-exit {
-    transform: translateY(100%);
-    opacity: 0;
+    text-align: center;
+    font-size: 11px;
+    font-weight: bold;
+    color: #ffffff;
+    background-color: #0a84ff;
+    border-radius: 8px;
 }
 </style>
 

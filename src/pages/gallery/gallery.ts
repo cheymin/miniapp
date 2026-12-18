@@ -25,6 +25,7 @@ import { loadSettings, saveSettings } from '../../utils/settingsStore';
 
 export type galleryOptions = {
     path?: string;
+    pickFor?: string;
 };
 
 interface GalleryItem {
@@ -48,6 +49,7 @@ const gallery = defineComponent({
         return {
             $page: {} as FalconPage<galleryOptions>,
             root: '/userdisk',
+            pickFor: '',
             images: [] as GalleryItem[],
             loading: false,
             visibleCount: 0,
@@ -100,6 +102,7 @@ const gallery = defineComponent({
         const page = this.$page as any;
         const options = (page.loadOptions || page.options || {}) as galleryOptions;
         this.root = (options.path || '').trim();
+        this.pickFor = String(options.pickFor || '');
         clearImageUrlCache();
         getScreenSize().then((size) => {
             this.screenWidth = size.width;
@@ -217,9 +220,19 @@ const gallery = defineComponent({
             return parts[parts.length - 1] || normalized;
         },
 
-        openImage(index: number) {
+        async openImage(index: number) {
             const item = this.images[index];
             if (!item) { return; }
+            if (this.pickFor === 'desktopBackground') {
+                try {
+                    await saveSettings({ desktopBackground: item.path });
+                    showSuccess('已设为桌面背景');
+                    this.$page.finish();
+                } catch (e) {
+                    showError(String(e || '设置背景失败'));
+                }
+                return;
+            }
             // 传原始路径，查看器自己负责归一化，避免二次拼接 file://
             $falcon.navTo('imageView', { path: item.path, index });
         },

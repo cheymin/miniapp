@@ -1,53 +1,69 @@
-<!--
-    Copyright (C) 2025 Langning Chen
-
-    This file is part of miniapp.
-
-    miniapp is free software: you can redistribute it and/or modify
-    it under the terms of the GNU General Public License as published by
-    the Free Software Foundation, either version 3 of the License, or
-    (at your option) any later version.
-
-    miniapp is distributed in the hope that it will be useful,
-    but WITHOUT ANY WARRANTY; without even the implied warranty of
-    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-    GNU General Public License for more details.
-
-    You should have received a copy of the GNU General Public License
-    along with miniapp.  If not, see <https://www.gnu.org/licenses/>.
--->
-
 <template>
     <div>
-        <div class="container term">
-            <div class="term-head">
-                <text class="term-title">Terminal</text>
-                <text class="term-cwd">{{ cwd }}</text>
-                <text @click="clearOutput" class="term-head-btn">清</text>
-                <text @click="goBack" class="term-head-btn">返</text>
-            </div>
-
-            <scroller ref="outputScroller" class="term-output" scroll-direction="vertical"
-                :show-scrollbar="true">
-                <text v-for="(line, index) in lines" :key="index"
-                    :class="'term-line term-line-' + line.type">{{ line.text }}</text>
-            </scroller>
-
-            <div v-if="busy" class="term-busy-row">
-                <text class="term-busy">执行中（可中断）…</text>
-                <text class="term-kill" @click="interrupt">中断</text>
-            </div>
-
-            <div class="term-input-row">
-                <div class="term-linebox" @click="editCommand">
-                    <text class="term-prompt" lines="1">{{ prompt }}</text>
-                    <text :class="'term-draft' + (draft ? '' : ' term-draft-empty')" lines="1">{{ draft || '点击输入命令' }}</text>
-                    <text v-if="!busy" class="term-caret">▌</text>
+        <div class="container term-root">
+            <!-- 左侧终端 -->
+            <div class="term-panel">
+                <div class="term-statusbar">
+                    <div :class="'st-dot' + (busy ? ' st-dot-busy' : '')"></div>
+                    <text class="st-label" lines="1">{{ statusLabel }} · {{ cwd }}</text>
+                    <text class="st-btn" @click="clearOutput">清</text>
+                    <text class="st-btn" @click="goBack">返</text>
                 </div>
-                <text class="term-action" @click="historyUp">↑</text>
-                <text class="term-action" @click="historyDown">↓</text>
-                <text :class="'term-action term-action-run' + (busy ? ' term-action-disabled' : '')"
-                    @click="submit">执行</text>
+
+                <scroller ref="outputScroller" class="term-screen" scroll-direction="vertical"
+                    :show-scrollbar="true">
+                    <text v-for="(line, index) in lines" :key="index"
+                        :class="'term-line term-line-' + line.type">{{ line.text }}</text>
+                    <div ref="bottomAnchor" class="term-anchor"></div>
+                </scroller>
+
+                <div class="input-preview" @click="editCommand">
+                    <text class="input-prompt" lines="1">{{ prompt }}</text>
+                    <text class="input-text" lines="1">{{ displayDraft }}</text>
+                    <text v-if="!busy" class="input-caret">▌</text>
+                    <text v-if="busy" class="input-kill" @click.stop="interrupt">中断</text>
+                </div>
+            </div>
+
+            <!-- 右侧键盘 -->
+            <div class="kb-panel">
+                <div class="kb-mode-row">
+                    <text :class="'kb-mode-btn' + (kbMode === 'system' ? ' kb-mode-on' : '')"
+                        @click="setKbMode('system')">系统</text>
+                    <text :class="'kb-mode-btn' + (kbMode === 'normal' ? ' kb-mode-on' : '')"
+                        @click="setKbMode('normal')">普通</text>
+                    <text :class="'kb-mode-btn' + (kbMode === 'terminal' ? ' kb-mode-on' : '')"
+                        @click="setKbMode('terminal')">终端</text>
+                    <text class="kb-mode-hint" lines="1">{{ modeHint }}</text>
+                </div>
+
+                <div v-if="kbMode === 'system'" class="kb-placeholder">
+                    <text class="kb-placeholder-t">点击下方按钮打开系统键盘</text>
+                    <text class="kb-open-btn" @click="openSysKeyboard">打开系统键盘</text>
+                </div>
+
+                <div v-else class="kb-body">
+                    <div v-if="kbMode === 'terminal'" class="fn-row">
+                        <text v-for="(key, idx) in fnKeys" :key="idx"
+                            :class="fnClass(key)" @click="pressFn(key)">{{ key }}</text>
+                    </div>
+
+                    <div class="kb-candidates">
+                        <text class="kb-composing" lines="1">{{ composing || (cnMode ? '拼音' : '') }}</text>
+                        <scroller class="kb-cand-scroll" scroll-direction="horizontal" :show-scrollbar="false">
+                            <text v-for="(item, index) in candidates" :key="index" class="kb-cand"
+                                @click="selectCandidate(item)">{{ item.text }}</text>
+                        </scroller>
+                        <text v-if="composing" class="kb-cand-raw" @click="commitComposingRaw">原</text>
+                    </div>
+
+                    <div class="kb-rows">
+                        <div v-for="(row, rowIndex) in rows" :key="rowIndex" class="kb-row">
+                            <text v-for="(key, keyIndex) in row" :key="rowIndex + '-' + keyIndex"
+                                :class="keyClass(key)" @click="pressKey(key)">{{ labelOf(key) }}</text>
+                        </div>
+                    </div>
+                </div>
             </div>
         </div>
         <ToastMessage />
@@ -66,5 +82,5 @@ export default {
     components: {
         ToastMessage
     }
-}
+};
 </script>

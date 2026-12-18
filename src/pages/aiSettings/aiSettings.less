@@ -1,41 +1,251 @@
+// AI 设置：Loli 风格双栏 + 分支导航 + 自动保存。
 @import url('../../styles/section.less');
 
-.balance-text {
+.ai-set {
+    background-color: #000000;
+    padding: 0;
+    display: flex;
+    flex-direction: row;
+}
+
+.as-sidebar {
+    width: 178px;
+    height: 100%;
+    padding: 4px 4px 3px;
+    display: flex;
+    flex-direction: column;
+    background-color: #000000;
+    border-right-width: 1px;
+    border-right-color: #26262a;
+}
+
+.as-head {
+    height: 22px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+}
+
+.as-title {
     flex: 1;
-    height: 24px;
-    line-height: 24px;
-    font-size: 18px;
+    font-size: 13px;
+    font-weight: bold;
+    color: #f5f5f7;
+}
+
+.as-back {
+    height: 18px;
     padding: 0 8px;
-    border-radius: 3px;
+    line-height: 18px;
+    font-size: 9px;
+    color: #0a84ff;
+    background-color: #1c1c1e;
+    border-radius: 7px;
 }
 
-.balance-available {
-    color: #28a745;
-    background-color: #1a4a2e;
-}
-
-.balance-unavailable {
-    color: #dc3545;
-    background-color: #4a1e1e;
-}
-
-.models-grid {
+.as-nav-scroll {
     flex: 1;
+    margin-top: 3px;
+}
+
+.as-nav-item {
+    height: 34px;
+    margin-bottom: 2px;
+    padding: 0 5px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    border-radius: 9px;
+}
+
+.as-nav-item-active {
+    background-color: #1c1c1e;
+}
+
+.as-nav-icon {
+    width: 18px;
+    height: 18px;
+    margin-right: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.as-nav-img {
+    border-radius: 5px;
+}
+
+.as-nav-body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+
+.as-nav-title {
+    font-size: 10px;
+    color: #f3f4f6;
+}
+
+.as-nav-sub {
+    margin-top: 1px;
+    font-size: 7px;
+    color: #636366;
+}
+
+.as-save-state {
+    height: 14px;
+    line-height: 14px;
+    font-size: 8px;
+    color: #34c759;
+}
+
+.as-main {
+    flex: 1;
+    height: 100%;
+    padding: 4px 6px;
+    display: flex;
+    flex-direction: column;
+    background-color: #101012;
+}
+
+.as-main-head {
+    height: 22px;
+    display: flex;
+    flex-direction: row;
+    align-items: flex-start;
+}
+
+.as-main-title {
+    font-size: 13px;
+    font-weight: bold;
+    color: #f5f5f7;
+}
+
+.as-main-sub {
+    margin-left: 6px;
+    font-size: 8px;
+    color: #636366;
+}
+
+.as-main-scroll {
+    flex: 1;
+    margin-top: 2px;
+}
+
+.as-section {
+    display: flex;
+    flex-direction: column;
+}
+
+.as-card {
+    background-color: #1c1c1e;
+    border-radius: 11px;
+    overflow: hidden;
+}
+
+.as-row {
+    min-height: 38px;
+    padding: 4px 8px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+}
+
+.as-row-line {
+    border-top-width: 1px;
+    border-top-color: #2c2c2e;
+}
+
+.as-icon-box {
+    width: 24px;
+    height: 24px;
+    margin-right: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.as-icon {
+    border-radius: 6px;
+}
+
+.as-row-body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+
+.as-row-title {
+    font-size: 11px;
+    color: #f3f4f6;
+}
+
+.as-row-sub {
+    margin-top: 1px;
+    font-size: 8px;
+    color: #8e8e93;
+}
+
+.as-row-value {
+    margin-left: 6px;
+    max-width: 90px;
+    font-size: 10px;
+    color: #0a84ff;
+}
+
+.as-tip {
+    margin: 5px 4px 0;
+    font-size: 8px;
+    line-height: 12px;
+    color: #636366;
+}
+
+.as-model-grid {
+    margin-top: 4px;
+    display: flex;
     flex-direction: row;
     flex-wrap: wrap;
-    gap: 5px;
 }
 
-.model {
-    border-radius: 3px;
+.as-model-chip {
+    height: 22px;
+    margin: 0 4px 4px 0;
+    padding: 0 8px;
+    line-height: 22px;
+    font-size: 9px;
+    color: #c7c7cc;
+    background-color: #1c1c1e;
+    border-radius: 7px;
 }
 
-.model-item {
-    background-color: #333333;
-    padding: 0px 8px;
+.as-model-chip-on {
+    color: #ffffff;
+    background-color: #0a84ff;
 }
 
-.model-selected {
-    background-color: #007acc;
-    border-color: #007acc;
+.as-empty {
+    padding: 4px 0;
+    font-size: 9px;
+    color: #636366;
+}
+
+.as-prompt-row {
+    padding: 6px 8px;
+    display: flex;
+    flex-direction: column;
+}
+
+.as-prompt-head {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+}
+
+.as-prompt-text {
+    margin-top: 4px;
+    font-size: 10px;
+    line-height: 15px;
+    color: #c7c7cc;
 }

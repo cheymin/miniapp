@@ -89,7 +89,7 @@
                         <text class="section-title">桌面与个性化</text>
                         <div class="section-card">
                             <div class="item-row" @click="editDesktopBackground">
-                                <div class="icon-box icon-purple"><text class="icon-txt">图</text></div>
+                                <div class="icon-box"><image class="icon-img" :src="icons.gallery" :style="{ width: '20px', height: '20px' }" /></div>
                                 <div class="item-body">
                                     <text class="item-title">桌面背景图片</text>
                                     <text class="item-subtitle" lines="1">{{ desktopBackground || '默认 Loli 深色壁纸' }}</text>
@@ -97,7 +97,7 @@
                                 <text class="item-value">修改</text>
                             </div>
                             <div v-if="desktopBackground" class="item-row item-divided" @click="clearDesktopBackground">
-                                <div class="icon-box icon-red"><text class="icon-txt">清</text></div>
+                                <div class="icon-box"><image class="icon-img" :src="icons.settings" :style="{ width: '20px', height: '20px' }" /></div>
                                 <div class="item-body">
                                     <text class="item-title">恢复默认背景</text>
                                     <text class="item-subtitle">清除自定义桌面背景</text>
@@ -112,7 +112,7 @@
                         <text class="section-title">启动与安全</text>
                         <div class="section-card">
                             <div class="item-row" @click="editPassword">
-                                <div class="icon-box icon-red"><text class="icon-txt">锁</text></div>
+                                <div class="icon-box"><image class="icon-img" :src="icons.lock" :style="{ width: '20px', height: '20px' }" /></div>
                                 <div class="item-body">
                                     <text class="item-title">应用锁</text>
                                     <text class="item-subtitle">{{ hasPassword ? '已开启，启动时需要密码' : '未设置启动密码' }}</text>
@@ -120,7 +120,7 @@
                                 <text class="item-value">{{ hasPassword ? '修改' : '设置' }}</text>
                             </div>
                             <div v-if="hasPassword" class="item-row item-divided" @click="clearPassword">
-                                <div class="icon-box icon-red"><text class="icon-txt">清</text></div>
+                                <div class="icon-box"><image class="icon-img" :src="icons.lock" :style="{ width: '20px', height: '20px' }" /></div>
                                 <div class="item-body">
                                     <text class="item-title">清除密码</text>
                                     <text class="item-subtitle">关闭应用锁</text>
@@ -131,14 +131,46 @@
                     </div>
 
                     <!-- AI -->
-                    <div v-if="activeSection === 'ai' && matchRow('ai 助手 模型 接口 api 密钥 地址')" class="section-wrap">
-                        <text class="section-title">模型与接口</text>
+                    <div v-if="activeSection === 'ai' && matchRow('ai 助手 模型 接口 api 密钥 地址 温度 提示词 存储')" class="section-wrap">
+                        <text class="section-title">AI 助手配置</text>
                         <div class="section-card">
-                            <div class="item-row" @click="openAiSettings">
-                                <div class="icon-box icon-purple"><text class="icon-txt">AI</text></div>
+                            <div class="item-row" @click="openAiSettings('api')">
+                                <div class="icon-box"><image class="icon-img" :src="icons.ai" :style="{ width: '20px', height: '20px' }" /></div>
                                 <div class="item-body">
-                                    <text class="item-title">模型与接口</text>
-                                    <text class="item-subtitle">API 密钥、基础 URL、模型参数</text>
+                                    <text class="item-title">接口配置</text>
+                                    <text class="item-subtitle">API 密钥与基础 URL</text>
+                                </div>
+                                <text class="arrow">›</text>
+                            </div>
+                            <div class="item-row item-divided" @click="openAiSettings('model')">
+                                <div class="icon-box"><image class="icon-img" :src="icons.browser" :style="{ width: '20px', height: '20px' }" /></div>
+                                <div class="item-body">
+                                    <text class="item-title">模型选择</text>
+                                    <text class="item-subtitle">当前模型与可用模型列表</text>
+                                </div>
+                                <text class="arrow">›</text>
+                            </div>
+                            <div class="item-row item-divided" @click="openAiSettings('params')">
+                                <div class="icon-box"><image class="icon-img" :src="icons.settings" :style="{ width: '20px', height: '20px' }" /></div>
+                                <div class="item-body">
+                                    <text class="item-title">生成参数</text>
+                                    <text class="item-subtitle">温度、Top-P 与最大长度</text>
+                                </div>
+                                <text class="arrow">›</text>
+                            </div>
+                            <div class="item-row item-divided" @click="openAiSettings('prompt')">
+                                <div class="icon-box"><image class="icon-img" :src="icons.file" :style="{ width: '20px', height: '20px' }" /></div>
+                                <div class="item-body">
+                                    <text class="item-title">系统提示词</text>
+                                    <text class="item-subtitle">助手角色与回答规则</text>
+                                </div>
+                                <text class="arrow">›</text>
+                            </div>
+                            <div class="item-row item-divided" @click="openAiSettings('storage')">
+                                <div class="icon-box"><image class="icon-img" :src="icons.storage" :style="{ width: '20px', height: '20px' }" /></div>
+                                <div class="item-body">
+                                    <text class="item-title">对话存储</text>
+                                    <text class="item-subtitle">JSON 文件目录与旧库迁移</text>
                                 </div>
                                 <text class="arrow">›</text>
                             </div>
@@ -150,7 +182,7 @@
                         <text class="section-title">图库与图片</text>
                         <div class="section-card">
                             <div class="item-row" @click="editGalleryDir">
-                                <div class="icon-box icon-orange"><text class="icon-txt">图</text></div>
+                                <div class="icon-box"><image class="icon-img" :src="icons.gallery" :style="{ width: '20px', height: '20px' }" /></div>
                                 <div class="item-body">
                                     <text class="item-title">图库默认目录</text>
                                     <text class="item-subtitle" lines="1">{{ galleryDir }}</text>
@@ -158,7 +190,7 @@
                                 <text class="item-value">修改</text>
                             </div>
                             <div class="item-row item-divided" @click="cycleViewerBar">
-                                <div class="icon-box icon-blue"><text class="icon-txt">条</text></div>
+                                <div class="icon-box"><image class="icon-img" :src="icons.settings" :style="{ width: '20px', height: '20px' }" /></div>
                                 <div class="item-body">
                                     <text class="item-title">查看器工具条</text>
                                     <text class="item-subtitle">无操作后自动隐藏</text>
@@ -167,7 +199,7 @@
                                 <text class="arrow">›</text>
                             </div>
                             <div class="item-row item-divided" @click="toggleViewerSwipe">
-                                <div class="icon-box icon-green"><text class="icon-txt">滑</text></div>
+                                <div class="icon-box"><image class="icon-img" :src="icons.browser" :style="{ width: '20px', height: '20px' }" /></div>
                                 <div class="item-body">
                                     <text class="item-title">滑动切换图片</text>
                                     <text class="item-subtitle">关闭后只能用右侧按钮翻页</text>
@@ -184,7 +216,7 @@
                         <text class="section-title">音乐下载</text>
                         <div class="section-card">
                             <div class="item-row" @click="editMusicDownloadDir">
-                                <div class="icon-box icon-red"><text class="icon-txt">音</text></div>
+                                <div class="icon-box"><image class="icon-img" :src="icons.music" :style="{ width: '20px', height: '20px' }" /></div>
                                 <div class="item-body">
                                     <text class="item-title">下载目录</text>
                                     <text class="item-subtitle" lines="1">{{ musicDownloadDir }}</text>
@@ -192,7 +224,7 @@
                                 <text class="item-value">修改</text>
                             </div>
                             <div class="item-row item-divided" @click="toggleMusicSource">
-                                <div class="icon-box icon-purple"><text class="icon-txt">源</text></div>
+                                <div class="icon-box"><image class="icon-img" :src="icons.music" :style="{ width: '20px', height: '20px' }" /></div>
                                 <div class="item-body">
                                     <text class="item-title">默认音源</text>
                                     <text class="item-subtitle">点击切换网易云 / 歌曲海</text>
@@ -208,7 +240,7 @@
                         <text class="section-title">局域网快传</text>
                         <div class="section-card">
                             <div class="item-row" @click="openTransfer">
-                                <div class="icon-box icon-green"><text class="icon-txt">传</text></div>
+                                <div class="icon-box"><image class="icon-img" :src="icons.transfer" :style="{ width: '20px', height: '20px' }" /></div>
                                 <div class="item-body">
                                     <text class="item-title">局域网快传 / 网页设置</text>
                                     <text class="item-subtitle">同网设备上传下载，网页里改 API Key</text>
@@ -216,7 +248,7 @@
                                 <text class="arrow">›</text>
                             </div>
                             <div class="item-row item-divided" @click="editTransferRoot">
-                                <div class="icon-box icon-orange"><text class="icon-txt">夹</text></div>
+                                <div class="icon-box"><image class="icon-img" :src="icons.file" :style="{ width: '20px', height: '20px' }" /></div>
                                 <div class="item-body">
                                     <text class="item-title">共享目录</text>
                                     <text class="item-subtitle" lines="1">{{ transferRoot }}</text>
@@ -224,7 +256,7 @@
                                 <text class="item-value">修改</text>
                             </div>
                             <div class="item-row item-divided" @click="editTransferPort">
-                                <div class="icon-box icon-blue"><text class="icon-txt">端</text></div>
+                                <div class="icon-box"><image class="icon-img" :src="icons.settings" :style="{ width: '20px', height: '20px' }" /></div>
                                 <div class="item-body">
                                     <text class="item-title">监听端口</text>
                                     <text class="item-subtitle">重启快传服务后生效</text>
@@ -240,7 +272,7 @@
                         <text class="section-title">输入法</text>
                         <div class="section-card">
                             <div class="item-row" @click="toggleKeyboard">
-                                <div class="icon-box icon-blue"><text class="icon-txt">键</text></div>
+                                <div class="icon-box"><image class="icon-img" :src="icons.keyboard" :style="{ width: '20px', height: '20px' }" /></div>
                                 <div class="item-body">
                                     <text class="item-title">输入键盘</text>
                                     <text class="item-subtitle">系统键盘与自带键盘切换</text>
@@ -256,7 +288,7 @@
                         <text class="section-title">存储空间</text>
                         <div class="section-card">
                             <div class="item-row" @click="clearCache">
-                                <div class="icon-box icon-purple"><text class="icon-txt">清</text></div>
+                                <div class="icon-box"><image class="icon-img" :src="icons.storage" :style="{ width: '20px', height: '20px' }" /></div>
                                 <div class="item-body">
                                     <text class="item-title">清理播放缓存</text>
                                     <text class="item-subtitle">删除临时抽帧与旧版缓存</text>
@@ -276,7 +308,7 @@
                         </div>
                         <div class="section-card">
                             <div class="item-row" @click="openUpdate">
-                                <div class="icon-box icon-green"><text class="icon-txt">新</text></div>
+                                <div class="icon-box"><image class="icon-img" :src="icons.update" :style="{ width: '20px', height: '20px' }" /></div>
                                 <div class="item-body">
                                     <text class="item-title">检查更新</text>
                                     <text class="item-subtitle">下载 .amr 并调用系统安装</text>
@@ -292,7 +324,7 @@
                         <text class="section-title">关于</text>
                         <div class="section-card">
                             <div class="item-row" @click="openAbout">
-                                <div class="icon-box icon-blue"><text class="icon-txt">版</text></div>
+                                <div class="icon-box"><image class="icon-img" :src="icons.about" :style="{ width: '20px', height: '20px' }" /></div>
                                 <div class="item-body">
                                     <text class="item-title">Pentool</text>
                                     <text class="item-subtitle">关于页面、致谢与开源声明</text>
@@ -300,7 +332,7 @@
                                 <text class="arrow">›</text>
                             </div>
                             <div class="item-row item-divided">
-                                <div class="icon-box icon-purple"><text class="icon-txt">号</text></div>
+                                <div class="icon-box"><image class="icon-img" :src="icons.about" :style="{ width: '20px', height: '20px' }" /></div>
                                 <div class="item-body">
                                     <text class="item-title">当前版本</text>
                                     <text class="item-subtitle">设置只保存在本机，不会上传</text>

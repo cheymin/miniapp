@@ -21,6 +21,7 @@
 namespace
 {
 const char* kSettingsPath = "/userdisk/.cheymin/settings.json";
+const char* kAiSettingsPath = "/userdisk/.cheymin/ai_settings.json";
 const char* kShareDefault = "/userdisk/FastShare";
 const size_t kMaxBody = 256u * 1024u * 1024u;
 
@@ -200,80 +201,148 @@ std::string localIp()
     return "127.0.0.1";
 }
 
-std::string settingsJson()
+nlohmann::json readJsonObject(const char* path)
 {
     nlohmann::json value = nlohmann::json::object();
-    FILE* fp = ::fopen(kSettingsPath, "rb");
-    if (fp)
+    FILE* fp = ::fopen(path, "rb");
+    if (!fp) return value;
+    std::string raw;
+    char buffer[1024];
+    size_t got = 0;
+    while ((got = ::fread(buffer, 1, sizeof(buffer), fp)) > 0) raw.append(buffer, got);
+    ::fclose(fp);
+    try
     {
-        std::string raw;
-        char buffer[1024];
-        size_t got = 0;
-        while ((got = ::fread(buffer, 1, sizeof(buffer), fp)) > 0) raw.append(buffer, got);
-        ::fclose(fp);
-        try
-        {
-            value = nlohmann::json::parse(raw);
-        }
-        catch (...)
-        {
-            value = nlohmann::json::object();
-        }
+        nlohmann::json parsed = nlohmann::json::parse(raw);
+        if (parsed.is_object()) value = parsed;
     }
+    catch (...)
+    {
+        value = nlohmann::json::object();
+    }
+    return value;
+}
+
+bool writeJsonObject(const char* path, const nlohmann::json& value)
+{
+    ::mkdir("/userdisk/.cheymin", 0755);
+    std::string temp = std::string(path) + ".tmp";
+    FILE* out = ::fopen(temp.c_str(), "wb");
+    if (!out) return false;
+    std::string data = value.dump(2);
+    size_t written = ::fwrite(data.data(), 1, data.size(), out);
+    ::fclose(out);
+    if (written != data.size())
+    {
+        ::remove(temp.c_str());
+        return false;
+    }
+    ::rename(temp.c_str(), path);
+    return true;
+}
+
+std::string settingsJson()
+{
+    nlohmann::json app = readJsonObject(kSettingsPath);
+    nlohmann::json ai = readJsonObject(kAiSettingsPath);
     nlohmann::json out = nlohmann::json::object();
-    out["apiKey"] = value.value("apiKey", std::string(""));
-    out["apiBaseUrl"] = value.value("apiBaseUrl", std::string("https://music.cheymin.top"));
-    out["apiModel"] = value.value("apiModel", std::string("netease"));
-    out["galleryDir"] = value.value("galleryDir", std::string("/userdisk"));
-    out["viewerBarHideMs"] = value.value("viewerBarHideMs", 2000);
-    out["viewerSwipe"] = value.value("viewerSwipe", true);
+    out["apiKey"] = ai.value("apiKey", app.value("apiKey", std::string("")));
+    out["baseUrl"] = ai.value("baseUrl", std::string(""));
+    out["modelName"] = ai.value("modelName", std::string("deepseek-chat"));
+    out["maxTokens"] = ai.value("maxTokens", 1000);
+    out["temperature"] = ai.value("temperature", 0.7);
+    out["topP"] = ai.value("topP", 1.0);
+    out["systemPrompt"] = ai.value("systemPrompt", std::string(""));
+    out["galleryDir"] = app.value("galleryDir", std::string("/userdisk"));
+    out["viewerBarHideMs"] = app.value("viewerBarHideMs", 2000);
+    out["viewerSwipe"] = app.value("viewerSwipe", true);
+    out["desktopBackground"] = app.value("desktopBackground", std::string(""));
     return out.dump();
 }
 
 const char* kPageHtml = R"HTMLPAGE(<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Cheymin 文件快传</title>
+<title>Pentool 文件快传</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#08070f;color:#e8ebff;font-family:-apple-system,"PingFang SC",sans-serif;padding:16px}
-h1{font-size:20px;margin:0 0 4px}h2{font-size:14px;margin:22px 0 8px;color:#aab3e0}
-.addr{font-size:13px;color:#7c84a3;margin-bottom:12px}
-.card{background:#121321;border:1px solid #1e2033;border-radius:14px;padding:14px;margin-bottom:12px}
-input[type=text],input[type=password]{width:100%;height:38px;margin:6px 0 12px;padding:0 10px;border-radius:8px;border:1px solid #2a2d42;background:#0c0d16;color:#e8ebff;font-size:14px}
-button{height:38px;padding:0 16px;border:0;border-radius:9px;background:#4b4bd0;color:#fff;font-size:14px}
-button.ghost{background:#1c2032;color:#cfd5ff}button:active{opacity:.8}
-ul{list-style:none;margin:0;padding:0}li{display:flex;align-items:center;justify-content:space-between;padding:9px 0;border-bottom:1px solid #1b1d2e}
-li:last-child{border-bottom:0}.name{font-size:13px;word-break:break-all}.size{font-size:11px;color:#6b7088;margin:0 8px}
-a{color:#8f9bd8;text-decoration:none;font-size:12px}.st{font-size:12px;color:#8f9bd8;margin-top:8px}
-label{font-size:12px;color:#8f96b3}
+*{box-sizing:border-box}body{margin:0;background:#07070c;color:#f2f2f7;font-family:-apple-system,"PingFang SC",sans-serif;padding:16px}
+h1{font-size:22px;margin:0 0 4px;letter-spacing:.5px}
+.addr{font-size:13px;color:#8e8e93;margin-bottom:14px}
+.card{background:#1c1c1e;border:1px solid #2c2c2e;border-radius:16px;padding:14px;margin-bottom:12px}
+h2{font-size:15px;margin:0 0 10px;color:#f2f2f7}
+input[type=text],input[type=password],textarea{width:100%;margin:5px 0 12px;padding:9px 11px;border-radius:10px;border:1px solid #3a3a3c;background:#111113;color:#f2f2f7;font-size:14px}
+textarea{min-height:74px;resize:vertical}
+input[type=file]{width:100%;color:#c7c7cc;font-size:13px}
+button{height:38px;padding:0 16px;border:0;border-radius:10px;background:#0a84ff;color:#fff;font-size:14px;font-weight:600}
+button.ghost{background:#2c2c2e;color:#d1d1d6}button:active{opacity:.8}
+ul{list-style:none;margin:0;padding:0}li{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid #2c2c2e}
+li:last-child{border-bottom:0}.name{font-size:14px;word-break:break-all}.size{font-size:11px;color:#8e8e93;margin-top:2px}
+a{color:#0a84ff;text-decoration:none;font-size:13px;margin-left:8px}
+.st{font-size:12px;color:#8e8e93;margin-top:8px}
+label{display:block;font-size:12px;color:#8e8e93;margin-top:6px}
+.tabs{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.tab{height:30px;padding:0 12px;border:0;border-radius:9px;background:#2c2c2e;color:#c7c7cc;font-size:12px;font-weight:500}
+.tab.on{background:#0a84ff;color:#fff}
+.panel{display:none}.panel.on{display:block}
+.row{display:flex;align-items:center;justify-content:space-between}
 </style></head><body>
-<h1>Cheymin 文件快传</h1>
+<h1>Pentool 文件快传</h1>
 <div class="addr" id="addr">共享目录：__ROOT__</div>
+
 <div class="card">
   <input type="file" id="f" multiple>
-  <div style="margin-top:10px"><button onclick="up()">上传到笔</button>
+  <div style="margin-top:10px;display:flex;gap:8px"><button onclick="up()">上传到笔</button>
   <button class="ghost" onclick="load()">刷新列表</button></div>
   <div class="st" id="st"></div>
 </div>
-<div class="card"><h2 style="margin-top:0">共享文件</h2><ul id="list"></ul></div>
-<div class="card"><h2 style="margin-top:0">网页设置</h2>
-  <label>API Key</label><input type="text" id="apiKey" placeholder="可留空">
-  <label>API 地址</label><input type="text" id="apiBaseUrl" placeholder="https://music.cheymin.top">
-  <label>音源</label><input type="text" id="apiModel" placeholder="netease">
-  <label>图库默认目录</label><input type="text" id="galleryDir" placeholder="/userdisk">
-  <label>查看器工具条隐藏毫秒（0 = 永久隐藏）</label><input type="text" id="viewerBarHideMs" placeholder="2000">
-  <label><input type="checkbox" id="viewerSwipe" style="width:auto;height:auto;margin-right:6px">允许滑动切换图片</label>
-  <button onclick="save()">保存设置</button><div class="st" id="sst"></div>
+
+<div class="card"><h2>共享文件</h2><ul id="list"></ul></div>
+
+<div class="card"><h2>网页设置</h2>
+  <div class="tabs">
+    <button class="tab on" id="tab-ai" onclick="showTab('ai')">AI 接口</button>
+    <button class="tab" id="tab-model" onclick="showTab('model')">模型参数</button>
+    <button class="tab" id="tab-app" onclick="showTab('app')">应用设置</button>
+  </div>
+
+  <div class="panel on" id="panel-ai">
+    <label>API 密钥</label><input type="password" id="apiKey" placeholder="sk-...">
+    <label>基础 URL</label><input type="text" id="baseUrl" placeholder="https://api.deepseek.com/">
+    <label>模型名称</label><input type="text" id="modelName" placeholder="deepseek-chat">
+  </div>
+
+  <div class="panel" id="panel-model">
+    <label>最大 Token 数</label><input type="text" id="maxTokens" placeholder="1000">
+    <label>温度（0 - 1）</label><input type="text" id="temperature" placeholder="0.7">
+    <label>Top-P（0 - 1）</label><input type="text" id="topP" placeholder="1.0">
+    <label>系统提示词</label><textarea id="systemPrompt" placeholder="你是 Pentool 助手…"></textarea>
+  </div>
+
+  <div class="panel" id="panel-app">
+    <label>图库默认目录</label><input type="text" id="galleryDir" placeholder="/userdisk">
+    <label>查看器工具条隐藏毫秒（0 = 永久隐藏）</label><input type="text" id="viewerBarHideMs" placeholder="2000">
+    <label>桌面背景路径</label><input type="text" id="desktopBackground" placeholder="留空使用默认背景">
+    <label style="display:flex;align-items:center;gap:8px;margin-top:10px"><input type="checkbox" id="viewerSwipe" style="width:auto;height:auto">允许滑动切换图片</label>
+  </div>
+
+  <div style="margin-top:12px"><button onclick="save()">保存设置</button><div class="st" id="sst"></div></div>
 </div>
+
 <script>
 function fmt(n){if(n<1024)return n+' B';if(n<1048576)return (n/1024).toFixed(1)+' K';if(n<1073741824)return (n/1048576).toFixed(1)+' M';return (n/1073741824).toFixed(1)+' G'}
+function showTab(name){
+  ['ai','model','app'].forEach(function(k){
+    document.getElementById('tab-'+k).className='tab'+(k===name?' on':'');
+    document.getElementById('panel-'+k).className='panel'+(k===name?' on':'');
+  });
+}
 function load(){fetch('/api/list').then(r=>r.json()).then(d=>{
   var ul=document.getElementById('list');ul.innerHTML='';
   (d.files||[]).forEach(function(f){
     var li=document.createElement('li');
     li.innerHTML='<div><div class="name">'+f.name+'</div><div class="size">'+fmt(f.size)+'</div></div>'+
-      '<div><a href="/download?name='+encodeURIComponent(f.name)+'">下载</a> '+
-      '<a href="#" onclick="del(\''+encodeURIComponent(f.name)+'\');return false" style="color:#d98b8b">删除</a></div>';
+      '<div><a href="/download?name='+encodeURIComponent(f.name)+'">下载</a>'+
+      '<a href="#" onclick="del(\''+encodeURIComponent(f.name)+'\');return false" style="color:#ff6961">删除</a></div>';
     ul.appendChild(li);
   });
   if(!(d.files||[]).length)ul.innerHTML='<li><span class="size">暂无文件</span></li>';
@@ -289,21 +358,33 @@ function up(){
 }
 function loadSettings(){fetch('/api/settings').then(r=>r.json()).then(d=>{
   document.getElementById('apiKey').value=d.apiKey||'';
-  document.getElementById('apiBaseUrl').value=d.apiBaseUrl||'';
-  document.getElementById('apiModel').value=d.apiModel||'';
+  document.getElementById('baseUrl').value=d.baseUrl||'';
+  document.getElementById('modelName').value=d.modelName||'';
+  document.getElementById('maxTokens').value=String(d.maxTokens===undefined?1000:d.maxTokens);
+  document.getElementById('temperature').value=String(d.temperature===undefined?0.7:d.temperature);
+  document.getElementById('topP').value=String(d.topP===undefined?1.0:d.topP);
+  document.getElementById('systemPrompt').value=d.systemPrompt||'';
   document.getElementById('galleryDir').value=d.galleryDir||'';
   document.getElementById('viewerBarHideMs').value=String(d.viewerBarHideMs===undefined?2000:d.viewerBarHideMs);
   document.getElementById('viewerSwipe').checked=d.viewerSwipe!==false;
+  document.getElementById('desktopBackground').value=d.desktopBackground||'';
 })}
 function save(){
   var body={apiKey:document.getElementById('apiKey').value,
-    apiBaseUrl:document.getElementById('apiBaseUrl').value,
-    apiModel:document.getElementById('apiModel').value,
+    baseUrl:document.getElementById('baseUrl').value,
+    modelName:document.getElementById('modelName').value,
+    maxTokens:Number(document.getElementById('maxTokens').value)||1000,
+    temperature:Number(document.getElementById('temperature').value),
+    topP:Number(document.getElementById('topP').value),
+    systemPrompt:document.getElementById('systemPrompt').value,
     galleryDir:document.getElementById('galleryDir').value,
     viewerBarHideMs:Number(document.getElementById('viewerBarHideMs').value)||0,
-    viewerSwipe:document.getElementById('viewerSwipe').checked};
+    viewerSwipe:document.getElementById('viewerSwipe').checked,
+    desktopBackground:document.getElementById('desktopBackground').value};
+  if(!Number.isFinite(body.temperature))body.temperature=0.7;
+  if(!Number.isFinite(body.topP))body.topP=1.0;
   fetch('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
-    .then(r=>r.json()).then(d=>{document.getElementById('sst').textContent=d.ok?'已保存':'保存失败'});
+    .then(r=>r.json()).then(d=>{document.getElementById('sst').textContent=d.ok?'已保存到 AI 配置':'保存失败'});
 }
 load();loadSettings();
 </script></body></html>)HTMLPAGE";
@@ -726,54 +807,48 @@ void TransferServer::saveSettings(int fd, const std::string& body)
         return;
     }
 
-    nlohmann::json current = nlohmann::json::object();
-    FILE* fp = ::fopen(kSettingsPath, "rb");
-    if (fp)
-    {
-        std::string raw;
-        char buffer[1024];
-        size_t got = 0;
-        while ((got = ::fread(buffer, 1, sizeof(buffer), fp)) > 0) raw.append(buffer, got);
-        ::fclose(fp);
-        try
-        {
-            current = nlohmann::json::parse(raw);
-        }
-        catch (...)
-        {
-            current = nlohmann::json::object();
-        }
-    }
+    nlohmann::json app = readJsonObject(kSettingsPath);
+    nlohmann::json ai = readJsonObject(kAiSettingsPath);
 
-    const char* textKeys[] = {"apiKey", "apiBaseUrl", "apiModel", "galleryDir"};
-    for (const char* key : textKeys)
+    const char* aiTextKeys[] = {"apiKey", "baseUrl", "modelName", "systemPrompt"};
+    for (const char* key : aiTextKeys)
     {
         if (incoming.contains(key) && incoming[key].is_string())
-        {
-            current[key] = incoming[key];
-        }
+            ai[key] = incoming[key];
+    }
+    if (!incoming.contains("baseUrl") && incoming.contains("apiBaseUrl") && incoming["apiBaseUrl"].is_string())
+        ai["baseUrl"] = incoming["apiBaseUrl"];
+    if (!incoming.contains("modelName") && incoming.contains("apiModel") && incoming["apiModel"].is_string())
+        ai["modelName"] = incoming["apiModel"];
+    if (ai.contains("baseUrl") && ai["baseUrl"].is_string())
+    {
+        std::string url = ai["baseUrl"].get<std::string>();
+        if (!url.empty() && url.back() != '/') url += '/';
+        ai["baseUrl"] = url;
+    }
+    if (incoming.contains("maxTokens") && incoming["maxTokens"].is_number())
+        ai["maxTokens"] = static_cast<int>(incoming["maxTokens"].get<double>());
+    if (incoming.contains("temperature") && incoming["temperature"].is_number())
+        ai["temperature"] = incoming["temperature"].get<double>();
+    if (incoming.contains("topP") && incoming["topP"].is_number())
+        ai["topP"] = incoming["topP"].get<double>();
+
+    const char* appTextKeys[] = {"galleryDir", "desktopBackground"};
+    for (const char* key : appTextKeys)
+    {
+        if (incoming.contains(key) && incoming[key].is_string())
+            app[key] = incoming[key];
     }
     if (incoming.contains("viewerBarHideMs") && incoming["viewerBarHideMs"].is_number())
-    {
-        current["viewerBarHideMs"] = incoming["viewerBarHideMs"];
-    }
+        app["viewerBarHideMs"] = incoming["viewerBarHideMs"];
     if (incoming.contains("viewerSwipe") && incoming["viewerSwipe"].is_boolean())
-    {
-        current["viewerSwipe"] = incoming["viewerSwipe"];
-    }
+        app["viewerSwipe"] = incoming["viewerSwipe"];
 
-    ::mkdir("/userdisk/.cheymin", 0755);
-    std::string temp = std::string(kSettingsPath) + ".tmp";
-    FILE* out = ::fopen(temp.c_str(), "wb");
-    if (!out)
+    if (!writeJsonObject(kSettingsPath, app) || !writeJsonObject(kAiSettingsPath, ai))
     {
         respond(fd, 500, "Internal Error", "application/json; charset=utf-8", "{\"ok\":false}");
         return;
     }
-    std::string data = current.dump();
-    ::fwrite(data.data(), 1, data.size(), out);
-    ::fclose(out);
-    ::rename(temp.c_str(), kSettingsPath);
     respond(fd, 200, "OK", "application/json; charset=utf-8", "{\"ok\":true}");
 }
 

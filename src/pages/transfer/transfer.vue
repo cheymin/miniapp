@@ -13,7 +13,7 @@
                     <text class="tf-label">同局域网设备在浏览器打开</text>
                     <text v-if="running && url" class="tf-url">{{ url }}</text>
                     <text v-else class="tf-url tf-url-off">{{ busy ? '正在启动…' : '服务未开启' }}</text>
-                    <text class="tf-hint">支持上传文件到笔、下载共享目录里的文件；网页底部可直接修改 API Key、API 地址等设置。</text>
+                    <text class="tf-hint">支持上传文件到笔、下载共享目录里的文件；网页设置已分栏，可直接修改 AI 接口、模型参数与应用设置。</text>
                 </div>
 
                 <div class="tf-meta">

@@ -132,6 +132,41 @@ std::vector<ConversationNode> AI::getCurrentPath()
     std::shared_lock<std::shared_mutex> stateLock(stateMutex);
     return getPathFromRoot(currentNodeId);
 }
+
+std::vector<ConversationNode> AI::getConversationTree()
+{
+    std::shared_lock<std::shared_mutex> stateLock(stateMutex);
+    std::vector<ConversationNode> nodes;
+    nodes.reserve(nodeMap.size());
+    for (const auto &pair : nodeMap)
+    {
+        if (pair.second)
+            nodes.push_back(*pair.second);
+    }
+    return nodes;
+}
+
+bool AI::hasLegacyData()
+{
+    return conversationManager.hasLegacyData();
+}
+
+nlohmann::json AI::migrateLegacy()
+{
+    nlohmann::json result = conversationManager.migrateLegacy();
+    {
+        std::lock_guard<std::mutex> settingsLock(settingsMutex);
+        conversationManager.loadApiSettings(apiKey, baseUrl, model, maxTokens, temperature, topP, systemPrompt);
+    }
+    auto conversations = conversationManager.getConversationList();
+    if (!conversations.empty())
+    {
+        std::unique_lock<std::shared_mutex> stateLock(stateMutex);
+        conversationId = conversations[0].id;
+        conversationManager.loadConversation(conversationId, nodeMap, rootNodeId, currentNodeId);
+    }
+    return result;
+}
 std::string AI::getCurrentNodeId() const
 {
     std::shared_lock<std::shared_mutex> stateLock(stateMutex);

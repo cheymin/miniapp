@@ -1,83 +1,162 @@
-<!--
-    Copyright (C) 2025 Langning Chen
-
-    This file is part of miniapp.
-
-    miniapp is free software: you can redistribute it and/or modify
-    it under the terms of the GNU General Public License as published by
-    the Free Software Foundation, either version 3 of the License, or
-    (at your option) any later version.
-
-    miniapp is distributed in the hope that it will be useful,
-    but WITHOUT ANY WARRANTY; without even the implied warranty of
-    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-    GNU General Public License for more details.
-
-    You should have received a copy of the GNU General Public License
-    along with miniapp.  If not, see <https://www.gnu.org/licenses/>.
--->
-
 <template>
     <div>
-        <scroller class="container" scroll-direction="vertical" :show-scrollbar="true">
-            <div class="section">
-                <text class="section-title">API 配置</text>
-
-                <div class="item">
-                    <text class="item-text">API 密钥</text>
-                    <text class="item-input" @click="editApiKey">{{apiKey.split('').map(_ => '*').join('') ||
-                        '点击输入API密钥'}}</text>
+        <div class="container ai-set">
+            <div class="as-sidebar">
+                <div class="as-head">
+                    <text class="as-title">AI 设置</text>
+                    <text class="as-back" @click="goBack">返回</text>
                 </div>
-
-                <div class="item">
-                    <text class="item-text">基础 URL</text>
-                    <text class="item-input" @click="editBaseUrl">{{ baseUrl || '点击输入基础URL' }}</text>
-                </div>
-            </div>
-
-            <div class="section">
-                <text class="section-title">模型参数</text>
-
-                <div class="item">
-                    <text class="item-text">可用模型</text>
-                    <div class="models-grid">
-                        <text v-for="model in availableModels" :key="model" @click="selectModel(model)"
-                            :class="'item-text model model-item ' + (modelName === model ? 'model-selected' : '')">{{
-                                model
-                            }}</text>
+                <scroller class="as-nav-scroll" scroll-direction="vertical" :show-scrollbar="false">
+                    <div v-for="item in navItems" :key="item.id"
+                        :class="'as-nav-item' + (activeSection === item.id ? ' as-nav-item-active' : '')"
+                        @click="selectNav(item.id)">
+                        <div class="as-nav-icon">
+                            <image class="as-nav-img" :src="item.icon" :style="{ width: '18px', height: '18px' }" />
+                        </div>
+                        <div class="as-nav-body">
+                            <text class="as-nav-title">{{ item.title }}</text>
+                            <text class="as-nav-sub" lines="1">{{ item.subtitle }}</text>
+                        </div>
                     </div>
-                    <text @click="refreshModels" class="btn btn-info">刷新模型</text>
-                </div>
-
-                <div class="item">
-                    <text class="item-text">温度</text>
-                    <text class="item-input" @click="editTemperature">{{ temperature.toFixed(1) }}</text>
-                </div>
-
-                <div class="item">
-                    <text class="item-text">TopP</text>
-                    <text class="item-input" @click="editTopP">{{ topP.toFixed(1) }}</text>
-                </div>
-
-                <div class="item">
-                    <text class="item-text">最大长度</text>
-                    <text class="item-input" @click="editMaxTokens">{{ maxTokens }}</text>
-                </div>
+                </scroller>
+                <text class="as-save-state">{{ saveState }}</text>
             </div>
 
-            <div class="section">
-                <text class="section-title">系统设置</text>
-
-                <div class="item">
-                    <text class="item-text">系统提示词</text>
-                    <text class="item-textarea" @click="editSystemPrompt">{{ systemPrompt }}</text>
+            <div class="as-main">
+                <div class="as-main-head">
+                    <text class="as-main-title">{{ currentNav.title }}</text>
+                    <text class="as-main-sub" lines="1">{{ currentNav.subtitle }}</text>
                 </div>
-            </div>
+                <scroller class="as-main-scroll" scroll-direction="vertical" :show-scrollbar="true">
+                    <!-- 接口配置 -->
+                    <div v-if="activeSection === 'api'" class="as-section">
+                        <div class="as-card">
+                            <div class="as-row" @click="editApiKey">
+                                <div class="as-icon-box"><image class="as-icon" :src="icons.ai" :style="{ width: '20px', height: '20px' }" /></div>
+                                <div class="as-row-body">
+                                    <text class="as-row-title">API 密钥</text>
+                                    <text class="as-row-sub" lines="1">{{ keySummary }}</text>
+                                </div>
+                                <text class="as-row-value" lines="1">{{ apiKey ? '修改' : '设置' }}</text>
+                            </div>
+                            <div class="as-row as-row-line" @click="editBaseUrl">
+                                <div class="as-icon-box"><image class="as-icon" :src="icons.browser" :style="{ width: '20px', height: '20px' }" /></div>
+                                <div class="as-row-body">
+                                    <text class="as-row-title">基础 URL</text>
+                                    <text class="as-row-sub" lines="1">{{ baseUrl || '例如 https://api.deepseek.com/' }}</text>
+                                </div>
+                                <text class="as-row-value">修改</text>
+                            </div>
+                        </div>
+                        <text class="as-tip">修改后自动保存，立即用于下一次对话请求。</text>
+                    </div>
 
-            <div class="btn-area">
-                <text @click="saveSettings" class="btn btn-primary">保存</text>
+                    <!-- 模型选择 -->
+                    <div v-if="activeSection === 'model'" class="as-section">
+                        <div class="as-card">
+                            <div class="as-row" @click="editModelName">
+                                <div class="as-icon-box"><image class="as-icon" :src="icons.ai" :style="{ width: '20px', height: '20px' }" /></div>
+                                <div class="as-row-body">
+                                    <text class="as-row-title">当前模型</text>
+                                    <text class="as-row-sub" lines="1">{{ modelSummary }}</text>
+                                </div>
+                                <text class="as-row-value">修改</text>
+                            </div>
+                            <div class="as-row as-row-line" @click="refreshModels">
+                                <div class="as-icon-box"><image class="as-icon" :src="icons.browser" :style="{ width: '20px', height: '20px' }" /></div>
+                                <div class="as-row-body">
+                                    <text class="as-row-title">获取可用模型</text>
+                                    <text class="as-row-sub" lines="1">从当前基础 URL 拉取模型列表</text>
+                                </div>
+                                <text class="as-row-value">{{ modelsLoading ? '加载中…' : '刷新' }}</text>
+                            </div>
+                        </div>
+                        <text class="as-tip">可用模型（点击切换）</text>
+                        <div class="as-model-grid">
+                            <text v-for="model in availableModels" :key="model"
+                                :class="'as-model-chip' + (modelName === model ? ' as-model-chip-on' : '')"
+                                @click="selectModel(model)">{{ model }}</text>
+                            <text v-if="!availableModels.length" class="as-empty">还没有模型列表，点击上方“获取可用模型”</text>
+                        </div>
+                    </div>
+
+                    <!-- 生成参数 -->
+                    <div v-if="activeSection === 'params'" class="as-section">
+                        <div class="as-card">
+                            <div class="as-row" @click="editTemperature">
+                                <div class="as-icon-box"><image class="as-icon" :src="icons.settings" :style="{ width: '20px', height: '20px' }" /></div>
+                                <div class="as-row-body">
+                                    <text class="as-row-title">温度</text>
+                                    <text class="as-row-sub" lines="1">越高回答越发散，范围 0 - 1</text>
+                                </div>
+                                <text class="as-row-value">{{ temperature.toFixed(1) }}</text>
+                            </div>
+                            <div class="as-row as-row-line" @click="editTopP">
+                                <div class="as-icon-box"><image class="as-icon" :src="icons.settings" :style="{ width: '20px', height: '20px' }" /></div>
+                                <div class="as-row-body">
+                                    <text class="as-row-title">Top-P</text>
+                                    <text class="as-row-sub" lines="1">核采样阈值，范围 0 - 1</text>
+                                </div>
+                                <text class="as-row-value">{{ topP.toFixed(1) }}</text>
+                            </div>
+                            <div class="as-row as-row-line" @click="editMaxTokens">
+                                <div class="as-icon-box"><image class="as-icon" :src="icons.storage" :style="{ width: '20px', height: '20px' }" /></div>
+                                <div class="as-row-body">
+                                    <text class="as-row-title">最大长度</text>
+                                    <text class="as-row-sub" lines="1">单次回复最大 Token 数</text>
+                                </div>
+                                <text class="as-row-value">{{ maxTokens }}</text>
+                            </div>
+                        </div>
+                        <text class="as-tip">{{ paramsSummary }}</text>
+                    </div>
+
+                    <!-- 系统提示词 -->
+                    <div v-if="activeSection === 'prompt'" class="as-section">
+                        <div class="as-card">
+                            <div class="as-prompt-row" @click="editSystemPrompt">
+                                <div class="as-prompt-head">
+                                    <div class="as-icon-box"><image class="as-icon" :src="icons.file" :style="{ width: '20px', height: '20px' }" /></div>
+                                    <text class="as-row-title">系统提示词</text>
+                                    <text class="as-row-value">修改</text>
+                                </div>
+                                <text class="as-prompt-text">{{ systemPrompt || '点击设置助手的角色与回答规则' }}</text>
+                            </div>
+                        </div>
+                        <text class="as-tip">{{ promptSummary }}</text>
+                    </div>
+
+                    <!-- 存储 -->
+                    <div v-if="activeSection === 'storage'" class="as-section">
+                        <div class="as-card">
+                            <div class="as-row">
+                                <div class="as-icon-box"><image class="as-icon" :src="icons.storage" :style="{ width: '20px', height: '20px' }" /></div>
+                                <div class="as-row-body">
+                                    <text class="as-row-title">对话 JSON 目录</text>
+                                    <text class="as-row-sub" lines="1">/userdisk/.cheymin/chat</text>
+                                </div>
+                            </div>
+                            <div class="as-row as-row-line">
+                                <div class="as-icon-box"><image class="as-icon" :src="icons.settings" :style="{ width: '20px', height: '20px' }" /></div>
+                                <div class="as-row-body">
+                                    <text class="as-row-title">API 配置 JSON</text>
+                                    <text class="as-row-sub" lines="1">/userdisk/.cheymin/ai_settings.json</text>
+                                </div>
+                            </div>
+                            <div v-if="hasLegacy" class="as-row as-row-line" @click="migrateLegacy">
+                                <div class="as-icon-box"><image class="as-icon" :src="icons.lock" :style="{ width: '20px', height: '20px' }" /></div>
+                                <div class="as-row-body">
+                                    <text class="as-row-title">迁移旧版数据库</text>
+                                    <text class="as-row-sub" lines="1">转换为 JSON 并保留旧数据备份</text>
+                                </div>
+                                <text class="as-row-value">{{ migrating ? '迁移中…' : '迁移' }}</text>
+                            </div>
+                        </div>
+                        <text class="as-tip">对话与配置全部以 JSON 文件保存，不再使用 SQLite 数据库。</text>
+                    </div>
+                </scroller>
             </div>
-        </scroller>
+        </div>
         <Loading />
         <ToastMessage />
     </div>

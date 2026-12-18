@@ -17,126 +17,355 @@
 
 #include "ConversationManager.hpp"
 #include "strUtils.hpp"
-#include <chrono>
+#include "Database/Database.hpp"
 #include <algorithm>
+#include <chrono>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
 #include <stdexcept>
 
-ConversationManager::ConversationManager() : database("/userdisk/database/langningchen-ai.db")
+namespace fs = std::filesystem;
+
+namespace
 {
-    database.table("conversations")
-        .column("id", TABLE::TEXT, TABLE::PRIMARY_KEY)
-        .column("title", TABLE::TEXT, TABLE::NOT_NULL)
-        .column("created_at", TABLE::INTEGER, TABLE::NOT_NULL)
-        .column("updated_at", TABLE::INTEGER, TABLE::NOT_NULL)
-        .execute();
-    database.table("conversation_nodes")
-        .column("id", TABLE::TEXT, TABLE::PRIMARY_KEY)
-        .column("conversation_id", TABLE::TEXT, TABLE::NOT_NULL)
-        .column("parent_id", TABLE::TEXT)
-        .column("role", TABLE::INTEGER, TABLE::NOT_NULL)
-        .column("content", TABLE::TEXT, TABLE::NOT_NULL)
-        .column("stop_reason", TABLE::INTEGER, TABLE::NOT_NULL)
-        .column("created_at", TABLE::INTEGER, TABLE::NOT_NULL)
-        .execute();
-    database.table("api_settings")
-        .column("id", TABLE::TEXT, TABLE::PRIMARY_KEY)
-        .column("api_key", TABLE::TEXT, TABLE::NOT_NULL)
-        .column("base_url", TABLE::TEXT, TABLE::NOT_NULL)
-        .column("model", TABLE::TEXT)
-        .column("max_tokens", TABLE::INTEGER, TABLE::NOT_NULL)
-        .column("temperature", TABLE::REAL, TABLE::NOT_NULL)
-        .column("top_p", TABLE::REAL, TABLE::NOT_NULL)
-        .column("system_prompt", TABLE::TEXT, TABLE::NOT_NULL)
-        .execute();
+long long nowSeconds()
+{
+    return std::chrono::duration_cast<std::chrono::seconds>(
+               std::chrono::system_clock::now().time_since_epoch())
+        .count();
+}
+
+long long nowMillis()
+{
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+               std::chrono::system_clock::now().time_since_epoch())
+        .count();
+}
+
+std::string normalizeBaseUrl(const std::string &value)
+{
+    std::string url = value;
+    while (!url.empty() && (url.back() == ' ' || url.back() == '\n' || url.back() == '\r'))
+        url.pop_back();
+    if (url.empty())
+        return url;
+    if (url.back() != '/')
+        url += '/';
+    return url;
+}
+
+std::string asString(const std::unordered_map<std::string, std::string> &row, const std::string &key, const std::string &fallback = "")
+{
+    auto it = row.find(key);
+    return it == row.end() ? fallback : it->second;
+}
+} // namespace
+
+ConversationManager::ConversationManager()
+{
+    ensureChatDir();
+}
+
+void ConversationManager::ensureChatDir() const
+{
+    std::error_code ec;
+    fs::create_directories(chatDir, ec);
+}
+
+std::string ConversationManager::conversationPath(const std::string &conversationId) const
+{
+    return chatDir + "/" + conversationId + ".json";
+}
+
+nlohmann::json ConversationManager::readJsonFile(const std::string &path, bool *ok) const
+{
+    if (ok)
+        *ok = false;
+    std::ifstream in(path, std::ios::binary);
+    if (!in.is_open())
+        return nlohmann::json::object();
+    std::ostringstream ss;
+    ss << in.rdbuf();
+    try
+    {
+        nlohmann::json data = nlohmann::json::parse(ss.str());
+        if (ok)
+            *ok = true;
+        return data;
+    }
+    catch (...)
+    {
+        return nlohmann::json::object();
+    }
+}
+
+void ConversationManager::writeJsonFile(const std::string &path, const nlohmann::json &data) const
+{
+    ensureChatDir();
+    std::string tempPath = path + ".tmp";
+    {
+        std::ofstream out(tempPath, std::ios::binary | std::ios::trunc);
+        if (!out.is_open())
+            throw std::runtime_error("无法写入 JSON 文件: " + path);
+        out << data.dump(2);
+        out.flush();
+        if (!out.good())
+            throw std::runtime_error("写入 JSON 失败: " + path);
+    }
+    std::error_code ec;
+    fs::rename(tempPath, path, ec);
+    if (ec)
+    {
+        fs::remove(path, ec);
+        fs::rename(tempPath, path, ec);
+        if (ec)
+            throw std::runtime_error("替换 JSON 文件失败: " + path);
+    }
+}
+
+bool ConversationManager::hasLegacyData() const
+{
+    std::error_code ec;
+    if (!fs::exists(legacyDbPath, ec))
+        return false;
+    return fs::file_size(legacyDbPath, ec) > 0 && !ec;
+}
+
+nlohmann::json ConversationManager::migrateLegacy()
+{
+    std::lock_guard<std::mutex> lock(dbMutex);
+    nlohmann::json result = {
+        {"migrated", false},
+        {"conversations", 0},
+        {"nodes", 0},
+        {"settings", false},
+    };
+    std::error_code ec;
+    if (!fs::exists(legacyDbPath, ec))
+        return result;
+
+    ensureChatDir();
+    // 清理尚未产生消息的空对话（例如初始化时自动创建的默认对话）
+    for (const auto &entry : fs::directory_iterator(chatDir, ec))
+    {
+        if (ec)
+            break;
+        if (!entry.is_regular_file() || entry.path().extension() != ".json")
+            continue;
+        bool valid = false;
+        nlohmann::json data = readJsonFile(entry.path().string(), &valid);
+        if (valid && data.is_object() && data.contains("nodes") && data["nodes"].is_array() && data["nodes"].empty())
+            fs::remove(entry.path(), ec);
+    }
+    DATABASE database(legacyDbPath);
+
+    // 1) 迁移 API 设置到 /userdisk/.cheymin/ai_settings.json
+    try
+    {
+        auto rows = database.select("api_settings").where("id", "default").execute();
+        if (!rows.empty())
+        {
+            const auto &row = rows[0];
+            nlohmann::json settings = {
+                {"apiKey", asString(row, "api_key")},
+                {"baseUrl", normalizeBaseUrl(asString(row, "base_url"))},
+                {"modelName", asString(row, "model", "deepseek-chat")},
+                {"maxTokens", std::stoi(asString(row, "max_tokens", "1000"))},
+                {"temperature", std::stod(asString(row, "temperature", "0.7"))},
+                {"topP", std::stod(asString(row, "top_p", "1.0"))},
+                {"systemPrompt", asString(row, "system_prompt")},
+            };
+            writeJsonFile(settingsPath, settings);
+            result["settings"] = true;
+        }
+    }
+    catch (...)
+    {
+    }
+
+    // 2) 迁移所有对话与节点
+    try
+    {
+        auto conversations = database.select("conversations").order("updated_at", false).execute();
+        for (const auto &conv : conversations)
+        {
+            std::string id = asString(conv, "id");
+            if (id.empty())
+                continue;
+            std::string title = asString(conv, "title", "未命名对话");
+            long long createdAt = 0;
+            long long updatedAt = 0;
+            try
+            {
+                createdAt = std::stoll(asString(conv, "created_at", "0"));
+                updatedAt = std::stoll(asString(conv, "updated_at", "0"));
+            }
+            catch (...)
+            {
+                createdAt = updatedAt = nowSeconds();
+            }
+
+            auto rows = database.select("conversation_nodes").where("conversation_id", id).execute();
+            nlohmann::json nodes = nlohmann::json::array();
+            std::unordered_map<std::string, size_t> indexById;
+            std::vector<std::string> parentIds;
+            for (const auto &row : rows)
+            {
+                std::string nodeId = asString(row, "id");
+                if (nodeId.empty())
+                    continue;
+                nlohmann::json node = {
+                    {"id", nodeId},
+                    {"role", std::stoi(asString(row, "role", "0"))},
+                    {"content", asString(row, "content")},
+                    {"parentId", asString(row, "parent_id")},
+                    {"childIds", nlohmann::json::array()},
+                    {"stopReason", std::stoi(asString(row, "stop_reason", "6"))},
+                    {"timestamp", createdAt * 1000},
+                };
+                indexById[nodeId] = nodes.size();
+                parentIds.push_back(node["parentId"].get<std::string>());
+                nodes.push_back(node);
+            }
+            for (size_t i = 0; i < nodes.size(); ++i)
+            {
+                const std::string parentId = parentIds[i];
+                if (!parentId.empty() && indexById.count(parentId))
+                {
+                    auto &children = nodes[indexById[parentId]]["childIds"];
+                    children.push_back(nodes[i]["id"]);
+                }
+            }
+
+            nlohmann::json conversation = {
+                {"id", id},
+                {"title", title},
+                {"createdAt", createdAt},
+                {"updatedAt", updatedAt},
+                {"nodes", nodes},
+            };
+            writeJsonFile(conversationPath(id), conversation);
+            result["conversations"] = result["conversations"].get<int>() + 1;
+            result["nodes"] = result["nodes"].get<int>() + static_cast<int>(nodes.size());
+        }
+        result["migrated"] = true;
+    }
+    catch (...)
+    {
+        result["migrated"] = false;
+    }
+
+    // 3) 迁移完成后重命名旧数据库，避免重复提示迁移
+    if (result["migrated"].get<bool>())
+    {
+        std::string backup = legacyDbPath + ".migrated";
+        fs::remove(backup, ec);
+        fs::rename(legacyDbPath, backup, ec);
+        fs::remove(legacyDbPath + "-wal", ec);
+        fs::remove(legacyDbPath + "-shm", ec);
+    }
+    return result;
 }
 
 std::vector<ConversationInfo> ConversationManager::getConversationList()
 {
     std::lock_guard<std::mutex> lock(dbMutex);
+    ensureChatDir();
     std::vector<ConversationInfo> conversations;
-    auto results = database.select("conversations")
-                       .select("id")
-                       .select("title")
-                       .select("created_at")
-                       .select("updated_at")
-                       .order("updated_at", false)
-                       .execute();
-    for (const auto &row : results)
-        conversations.push_back(ConversationInfo(
-            row.at("id"),
-            row.at("title"),
-            std::stoll(row.at("created_at")),
-            std::stoll(row.at("updated_at"))));
+    std::error_code ec;
+    for (const auto &entry : fs::directory_iterator(chatDir, ec))
+    {
+        if (ec)
+            break;
+        if (!entry.is_regular_file() || entry.path().extension() != ".json")
+            continue;
+        bool ok = false;
+        nlohmann::json data = readJsonFile(entry.path().string(), &ok);
+        if (!ok || !data.is_object())
+            continue;
+        std::string id = data.value("id", entry.path().stem().string());
+        std::string title = data.value("title", "未命名对话");
+        long long createdAt = data.value("createdAt", 0LL);
+        long long updatedAt = data.value("updatedAt", createdAt);
+        conversations.emplace_back(id, title, createdAt, updatedAt);
+    }
+    std::sort(conversations.begin(), conversations.end(),
+              [](const ConversationInfo &a, const ConversationInfo &b)
+              { return a.updatedAt > b.updatedAt; });
     return conversations;
 }
 
 void ConversationManager::createConversation(const std::string &title, std::string &outConversationId)
 {
     std::lock_guard<std::mutex> lock(dbMutex);
+    ensureChatDir();
     outConversationId = strUtils::randomId();
-    auto currentTime = std::chrono::duration_cast<std::chrono::seconds>(
-                           std::chrono::system_clock::now().time_since_epoch())
-                           .count();
-    database.insert("conversations")
-        .value("id", outConversationId)
-        .value("title", title)
-        .value("created_at", currentTime)
-        .value("updated_at", currentTime)
-        .execute();
+    long long now = nowSeconds();
+    nlohmann::json conversation = {
+        {"id", outConversationId},
+        {"title", title},
+        {"createdAt", now},
+        {"updatedAt", now},
+        {"nodes", nlohmann::json::array()},
+    };
+    writeJsonFile(conversationPath(outConversationId), conversation);
 }
+
 void ConversationManager::deleteConversation(const std::string &conversationId)
 {
     std::lock_guard<std::mutex> lock(dbMutex);
-    database.remove("conversation_nodes")
-        .where("conversation_id", conversationId)
-        .execute();
-    database.remove("conversations")
-        .where("id", conversationId)
-        .execute();
+    std::error_code ec;
+    fs::remove(conversationPath(conversationId), ec);
 }
+
 void ConversationManager::updateConversationTitle(const std::string &conversationId, const std::string &title)
 {
     std::lock_guard<std::mutex> lock(dbMutex);
-    database.update("conversations")
-        .set("title", title)
-        .where("id", conversationId)
-        .execute();
+    bool ok = false;
+    nlohmann::json data = readJsonFile(conversationPath(conversationId), &ok);
+    if (!ok || !data.is_object())
+        return;
+    data["title"] = title;
+    writeJsonFile(conversationPath(conversationId), data);
 }
 
 void ConversationManager::saveConversation(const std::string &conversationId,
                                            const std::unordered_map<std::string, std::unique_ptr<ConversationNode>> &nodeMap)
 {
     std::lock_guard<std::mutex> lock(dbMutex);
-    auto currentTime = std::chrono::duration_cast<std::chrono::seconds>(
-                           std::chrono::system_clock::now().time_since_epoch())
-                           .count();
-
-    database.update("conversations")
-        .set("updated_at", currentTime)
-        .where("id", conversationId)
-        .execute();
-
-    database.remove("conversation_nodes")
-        .where("conversation_id", conversationId)
-        .execute();
-
+    bool ok = false;
+    nlohmann::json data = readJsonFile(conversationPath(conversationId), &ok);
+    if (!ok || !data.is_object())
+    {
+        data = {
+            {"id", conversationId},
+            {"title", "新对话"},
+            {"createdAt", nowSeconds()},
+        };
+    }
+    data["updatedAt"] = nowSeconds();
+    nlohmann::json nodes = nlohmann::json::array();
     for (const auto &pair : nodeMap)
     {
         const auto &node = pair.second;
         if (!node)
             continue;
-
-        database.insert("conversation_nodes")
-            .value("id", node->id)
-            .value("conversation_id", conversationId)
-            .value("parent_id", node->parentId)
-            .value("role", (int)node->role)
-            .value("content", node->content)
-            .value("stop_reason", (int)node->stopReason)
-            .value("created_at", currentTime)
-            .execute();
+        nodes.push_back({
+            {"id", node->id},
+            {"role", static_cast<int>(node->role)},
+            {"content", node->content},
+            {"parentId", node->parentId},
+            {"childIds", node->childIds},
+            {"stopReason", static_cast<int>(node->stopReason)},
+            {"timestamp", node->timestamp > 0 ? node->timestamp : nowMillis()},
+        });
     }
+    data["nodes"] = nodes;
+    writeJsonFile(conversationPath(conversationId), data);
 }
+
 void ConversationManager::loadConversation(const std::string &conversationId,
                                            std::unordered_map<std::string, std::unique_ptr<ConversationNode>> &nodeMap,
                                            std::string &rootNodeId, std::string &leafNodeId)
@@ -144,37 +373,69 @@ void ConversationManager::loadConversation(const std::string &conversationId,
     std::lock_guard<std::mutex> lock(dbMutex);
     nodeMap.clear();
     rootNodeId.clear();
+    leafNodeId.clear();
 
-    auto nodeResults = database.select("conversation_nodes")
-                           .where("conversation_id", conversationId)
-                           .execute();
+    bool ok = false;
+    nlohmann::json data = readJsonFile(conversationPath(conversationId), &ok);
+    if (!ok || !data.is_object())
+        return;
+    if (!data.contains("nodes") || !data["nodes"].is_array())
+        return;
 
-    std::unordered_map<std::string, std::vector<std::string>> parentToChildren;
-
-    for (const auto &row : nodeResults)
+    for (const auto &item : data["nodes"])
     {
-        std::string nodeId = row.at("id");
-        std::string parentId = row.at("parent_id");
-        int role = std::stoi(row.at("role"));
-        std::string content = row.at("content");
-        int stopReason = row.count("stop_reason") ? std::stoi(row.at("stop_reason")) : 6; // Default to STOP_REASON_NONE
+        if (!item.is_object())
+            continue;
+        std::string nodeId = item.value("id", "");
+        if (nodeId.empty())
+            continue;
+        std::string parentId = item.value("parentId", "");
+        int role = item.value("role", 0);
+        std::string content = item.value("content", "");
+        int stopReason = item.value("stopReason", 6);
+        long long timestamp = item.value("timestamp", nowMillis());
 
-        nodeMap[nodeId] = std::make_unique<ConversationNode>(
-            nodeId, static_cast<ConversationNode::ROLE>(role), content, parentId, static_cast<ConversationNode::STOP_REASON>(stopReason));
-
-        if (!parentId.empty())
-            parentToChildren[parentId].push_back(nodeId);
-        else
+        auto node = std::make_unique<ConversationNode>(
+            nodeId, static_cast<ConversationNode::ROLE>(role), content, parentId,
+            static_cast<ConversationNode::STOP_REASON>(stopReason));
+        node->timestamp = timestamp;
+        if (item.contains("childIds") && item["childIds"].is_array())
+        {
+            for (const auto &child : item["childIds"])
+            {
+                if (child.is_string())
+                    node->childIds.push_back(child.get<std::string>());
+            }
+        }
+        nodeMap[nodeId] = std::move(node);
+        if (parentId.empty())
             rootNodeId = nodeId;
     }
 
-    for (const auto &pair : parentToChildren)
-        if (nodeMap.find(pair.first) != nodeMap.end())
-            nodeMap[pair.first]->childIds = pair.second;
+    // 兼容没有保存 childIds 的旧 JSON：根据 parentId 重建
+    for (const auto &pair : nodeMap)
+    {
+        const auto &node = pair.second;
+        if (!node || node->parentId.empty())
+            continue;
+        auto parentIt = nodeMap.find(node->parentId);
+        if (parentIt == nodeMap.end() || !parentIt->second)
+            continue;
+        auto &children = parentIt->second->childIds;
+        if (std::find(children.begin(), children.end(), node->id) == children.end())
+            children.push_back(node->id);
+    }
 
+    if (rootNodeId.empty() && !nodeMap.empty())
+        rootNodeId = nodeMap.begin()->first;
     leafNodeId = rootNodeId;
-    while (!nodeMap[leafNodeId]->childIds.empty())
-        leafNodeId = nodeMap[leafNodeId]->childIds.back();
+    while (!leafNodeId.empty() && nodeMap.count(leafNodeId))
+    {
+        const auto &children = nodeMap[leafNodeId]->childIds;
+        if (children.empty())
+            break;
+        leafNodeId = children.back();
+    }
 }
 
 void ConversationManager::saveApiSettings(const std::string &apiKey, const std::string &baseUrl,
@@ -182,17 +443,16 @@ void ConversationManager::saveApiSettings(const std::string &apiKey, const std::
                                           double temperature, double topP, const std::string &systemPrompt)
 {
     std::lock_guard<std::mutex> lock(dbMutex);
-    database.remove("api_settings").execute();
-    database.insert("api_settings")
-        .value("id", "default")
-        .value("api_key", apiKey)
-        .value("base_url", baseUrl)
-        .value("model", model)
-        .value("max_tokens", maxTokens)
-        .value("temperature", temperature)
-        .value("top_p", topP)
-        .value("system_prompt", systemPrompt)
-        .execute();
+    nlohmann::json settings = {
+        {"apiKey", apiKey},
+        {"baseUrl", normalizeBaseUrl(baseUrl)},
+        {"modelName", model},
+        {"maxTokens", maxTokens},
+        {"temperature", temperature},
+        {"topP", topP},
+        {"systemPrompt", systemPrompt},
+    };
+    writeJsonFile(settingsPath, settings);
 }
 
 void ConversationManager::loadApiSettings(std::string &apiKey, std::string &baseUrl,
@@ -200,19 +460,24 @@ void ConversationManager::loadApiSettings(std::string &apiKey, std::string &base
                                           double &temperature, double &topP, std::string &systemPrompt)
 {
     std::lock_guard<std::mutex> lock(dbMutex);
-    auto results = database.select("api_settings")
-                       .where("id", "default")
-                       .execute();
-
-    if (!results.empty())
-    {
-        const auto &row = results[0];
-        apiKey = row.at("api_key");
-        baseUrl = row.at("base_url");
-        model = row.at("model");
-        maxTokens = std::stoi(row.at("max_tokens"));
-        temperature = std::stod(row.at("temperature"));
-        topP = std::stod(row.at("top_p"));
-        systemPrompt = row.at("system_prompt");
-    }
+    bool ok = false;
+    nlohmann::json data = readJsonFile(settingsPath, &ok);
+    if (!ok || !data.is_object())
+        return;
+    if (data.contains("apiKey") && data["apiKey"].is_string())
+        apiKey = data["apiKey"].get<std::string>();
+    if (data.contains("baseUrl") && data["baseUrl"].is_string())
+        baseUrl = normalizeBaseUrl(data["baseUrl"].get<std::string>());
+    if (data.contains("modelName") && data["modelName"].is_string())
+        model = data["modelName"].get<std::string>();
+    else if (data.contains("model") && data["model"].is_string())
+        model = data["model"].get<std::string>();
+    if (data.contains("maxTokens") && data["maxTokens"].is_number_integer())
+        maxTokens = data["maxTokens"].get<int>();
+    if (data.contains("temperature") && data["temperature"].is_number())
+        temperature = data["temperature"].get<double>();
+    if (data.contains("topP") && data["topP"].is_number())
+        topP = data["topP"].get<double>();
+    if (data.contains("systemPrompt") && data["systemPrompt"].is_string())
+        systemPrompt = data["systemPrompt"].get<std::string>();
 }

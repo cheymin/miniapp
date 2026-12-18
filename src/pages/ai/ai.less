@@ -1,4 +1,4 @@
-// AI 对话页：暗色卡片式界面，右侧 32px 快捷按钮，输入走自绘键盘。
+// AI 对话页：暗色卡片式界面，右侧窄快捷栏，支持旧库迁移与分支高亮。
 @import url('../../styles/section.less');
 
 .ai {
@@ -35,6 +35,52 @@
     color: #d8a13a;
 }
 
+.migration-card {
+    margin: 3px 6px 0;
+    padding: 4px 8px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    background-color: #2a2110;
+    border-width: 1px;
+    border-color: #5c4a1d;
+    border-radius: 8px;
+}
+
+.migration-info {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+}
+
+.migration-title {
+    font-size: 10px;
+    font-weight: bold;
+    color: #ffd479;
+}
+
+.migration-desc {
+    font-size: 8px;
+    color: #b39a68;
+}
+
+.migration-btn {
+    height: 22px;
+    padding: 0 10px;
+    line-height: 22px;
+    text-align: center;
+    font-size: 10px;
+    font-weight: bold;
+    color: #1c1400;
+    background-color: #f5c542;
+    border-radius: 7px;
+}
+
+.migration-btn-busy {
+    color: #8a7b52;
+    background-color: #4a3f22;
+}
+
 .ai-body {
     flex: 1;
     display: flex;
@@ -57,7 +103,7 @@
 }
 
 .message-col {
-    max-width: 88%;
+    max-width: 92%;
     display: flex;
     flex-direction: column;
 }
@@ -66,27 +112,29 @@
     max-width: 100%;
     padding: 5px 10px;
     border-radius: 13px;
-    line-height: 24px;
-    font-size: 18px;
+    line-height: 22px;
+    font-size: 16px;
     margin-bottom: 3px;
     color: #ffffff;
 }
 
-// user
 .message-0 {
     background-color: #4b5bd6;
 }
 
-// assistant
 .message-1 {
     background-color: #171a26;
     border-width: 1px;
     border-color: #22263a;
 }
 
-// system
 .message-2 {
     background-color: #1f5f45;
+}
+
+.message-highlight {
+    border-width: 1px;
+    border-color: #f5c542;
 }
 
 .message-actions {
@@ -135,27 +183,25 @@
 }
 
 .side-buttons {
-    width: 72px;
+    width: 38px;
     background-color: #0d0f19;
     display: flex;
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-content: center;
-    justify-content: center;
+    flex-direction: column;
     align-items: center;
-    padding: 4px 0;
+    justify-content: center;
+    padding: 3px 0;
 }
 
 .square-btn {
-    margin: 2px;
-    width: 32px;
-    height: 32px;
-    line-height: 32px;
+    margin: 2px 0;
+    width: 30px;
+    height: 30px;
+    line-height: 30px;
     text-align: center;
-    font-size: 13px;
+    font-size: 12px;
     color: #d8ddff;
     background-color: #1b1f30;
-    border-radius: 10px;
+    border-radius: 9px;
 }
 
 .square-btn-disabled {
@@ -210,4 +256,8 @@
 .send-btn-stop {
     color: #ffffff;
     background-color: #b8434f;
+}
+
+.bottom-anchor {
+    height: 1px;
 }

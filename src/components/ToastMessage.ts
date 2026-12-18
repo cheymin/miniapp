@@ -49,24 +49,24 @@ const ToastMessage = defineComponent({
             isVisible: false,
             message: '',
             type: 'error' as ToastType,
-            animationState: 'hidden', // 'hidden', 'enter', 'show', 'exit'
             timeoutId: null as number | null,
         };
     },
 
     computed: {
-        animationStyle() {
-            switch (this.animationState) {
-                case 'enter':
-                    return 'transform: translateY(100%); opacity: 0;';
-                case 'show':
-                    return 'transform: translateY(0%); opacity: 1;';
-                case 'exit':
-                    return 'transform: translateY(100%); opacity: 0;';
-                default:
-                    return 'transform: translateY(100%); opacity: 0;';
-            }
-        }
+        title(): string {
+            if (this.type === 'success') { return '操作成功'; }
+            if (this.type === 'warning') { return '提示'; }
+            if (this.type === 'info') { return '信息'; }
+            return '出错了';
+        },
+
+        badge(): string {
+            if (this.type === 'success') { return '成功'; }
+            if (this.type === 'warning') { return '注意'; }
+            if (this.type === 'info') { return '提示'; }
+            return '错误';
+        },
     },
 
     mounted() {
@@ -84,56 +84,31 @@ const ToastMessage = defineComponent({
 
     methods: {
         show(message: string, type: ToastType = 'error', duration: number = 3000) {
-            if (this.isVisible) {
-                this.hide(() => {
-                    this.showNew(message, type, duration);
-                });
-            } else {
-                this.showNew(message, type, duration);
-            }
-        },
-
-        showNew(message: string, type: ToastType, duration: number) {
-            this.message = message;
-            this.type = type;
-            this.isVisible = true;
-            this.animationState = 'enter';
-
-            this.$forceUpdate();
-
-            setTimeout(() => {
-                this.animationState = 'show';
-                this.$forceUpdate();
-            }, 50);
-
-            if (this.timeoutId !== null) {
-                clearTimeout(this.timeoutId);
-            }
-
-            this.timeoutId = setTimeout(() => {
-                this.hide();
-            }, duration) as any;
-        },
-
-        hide(callback?: () => void) {
-            this.animationState = 'exit';
-            this.$forceUpdate();
-
-            setTimeout(() => {
-                this.isVisible = false;
-                this.animationState = 'hidden';
-                this.$forceUpdate();
-                if (callback) {
-                    callback();
-                }
-            }, 300);
-        },
-
-        onToastClick() {
             if (this.timeoutId !== null) {
                 clearTimeout(this.timeoutId);
                 this.timeoutId = null;
             }
+            this.message = String(message || '');
+            this.type = type;
+            this.isVisible = true;
+            this.$forceUpdate();
+            if (duration > 0) {
+                this.timeoutId = setTimeout(() => {
+                    this.hide();
+                }, Math.max(1800, duration)) as any;
+            }
+        },
+
+        hide() {
+            if (this.timeoutId !== null) {
+                clearTimeout(this.timeoutId);
+                this.timeoutId = null;
+            }
+            this.isVisible = false;
+            this.$forceUpdate();
+        },
+
+        onToastClick() {
             this.hide();
         }
     }

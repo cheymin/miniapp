@@ -18,6 +18,7 @@
 #pragma once
 
 #include "AI.hpp"
+#include <Exceptions/AssertFailed.hpp>
 #include <jqutil_v2/jqutil.h>
 #include <memory>
 #include <mutex>
@@ -42,6 +43,9 @@ public:
 
     void initialize(JQFunctionInfo &info);
     void getCurrentPath(JQFunctionInfo &info);
+    void getConversationTree(JQFunctionInfo &info);
+    void hasLegacyData(JQFunctionInfo &info);
+    void migrateLegacy(JQAsyncInfo &info);
     void getChildNodes(JQFunctionInfo &info);
     void switchToNode(JQFunctionInfo &info);
     void getCurrentNodeId(JQFunctionInfo &info);

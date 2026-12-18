@@ -17,13 +17,18 @@
         </div>
 
         <div class="kb-right">
-            <div v-if="mode === 'cn'" class="kb-candidates">
-                <text class="kb-composing" lines="1">{{ composing || '拼音' }}</text>
+            <div class="kb-tabs">
+                <text v-for="tab in modeTabs" :key="tab.id" :class="tabClass(tab.id)"
+                    @click="setMode(tab.id)">{{ tab.label }}</text>
+            </div>
+
+            <div class="kb-candidates">
+                <text class="kb-composing" lines="1">{{ composingText }}</text>
                 <scroller class="kb-cand-scroll" scroll-direction="horizontal" :show-scrollbar="false">
                     <text v-for="(item, index) in candidates" :key="index" class="kb-cand"
                         @click="selectCandidate(item)">{{ item.text }}</text>
                 </scroller>
-                <text v-if="composing" class="kb-cand-raw" @click="commitComposingRaw">原</text>
+                <text v-if="composing || t9Digits" class="kb-cand-raw" @click="commitComposingRaw">原</text>
             </div>
 
             <div class="kb-rows">

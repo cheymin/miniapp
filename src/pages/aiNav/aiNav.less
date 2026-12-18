@@ -1,28 +1,149 @@
+// 对话导航：分支树 + 路径高亮。
 @import url('../../styles/section.less');
 
-.message-card {
+.nav-page {
+    background-color: #0a0b12;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.nav-head {
+    height: 24px;
+    padding: 0 10px;
     display: flex;
     flex-direction: row;
     align-items: center;
-    gap: 5px;
+    border-bottom-width: 1px;
+    border-bottom-color: #1a1c2c;
 }
 
-.message-role {
-    font-size: 14px;
-    color: #ffc107;
+.nav-title {
+    margin-right: 8px;
+    font-size: 13px;
+    font-weight: bold;
+    color: #eef1ff;
 }
 
-.message-content {
-    font-size: 16px;
-    color: #ffffff;
+.nav-summary {
     flex: 1;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    height: 20px;
-    line-height: 20px;
+    text-align: right;
+    font-size: 9px;
+    color: #7b8098;
 }
 
-.message-time {
-    font-size: 14px;
-    color: #888888;
+.nav-scroller {
+    flex: 1;
+    padding: 5px 8px;
+}
+
+.nav-row {
+    margin-bottom: 4px;
+}
+
+.nav-card {
+    padding: 5px 8px;
+    background-color: #141624;
+    border-width: 1px;
+    border-color: #1e2135;
+    border-radius: 9px;
+    display: flex;
+    flex-direction: column;
+}
+
+.nav-card-path {
+    background-color: #171b30;
+    border-color: #2c3566;
+}
+
+.nav-card-current {
+    background-color: #1b2344;
+    border-color: #6c6cff;
+}
+
+.nav-card-branch {
+    border-left-width: 3px;
+    border-left-color: #f5c542;
+}
+
+.nav-card-head {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+}
+
+.nav-prefix {
+    margin-right: 4px;
+    font-size: 9px;
+    color: #4f5678;
+}
+
+.nav-role {
+    height: 16px;
+    line-height: 16px;
+    padding: 0 6px;
+    margin-right: 4px;
+    font-size: 8px;
+    font-weight: bold;
+    border-radius: 5px;
+}
+
+.nav-role-user {
+    color: #ffffff;
+    background-color: #4b5bd6;
+}
+
+.nav-role-ai {
+    color: #9ff0c8;
+    background-color: #1d3a30;
+}
+
+.nav-role-sys {
+    color: #ffd479;
+    background-color: #3d3216;
+}
+
+.nav-tag {
+    height: 16px;
+    line-height: 16px;
+    padding: 0 5px;
+    margin-right: 4px;
+    font-size: 8px;
+    border-radius: 5px;
+}
+
+.nav-tag-branch {
+    color: #1c1400;
+    background-color: #f5c542;
+}
+
+.nav-tag-fork {
+    color: #06161d;
+    background-color: #56c8f0;
+}
+
+.nav-tag-current {
+    color: #04120a;
+    background-color: #57d695;
+}
+
+.nav-time {
+    flex: 1;
+    text-align: right;
+    font-size: 8px;
+    color: #5b6078;
+}
+
+.nav-content {
+    margin-top: 3px;
+    font-size: 10px;
+    line-height: 15px;
+    color: #b9c0dc;
+}
+
+.nav-empty {
+    margin-top: 18px;
+    text-align: center;
+    font-size: 11px;
+    color: #5b6078;
 }

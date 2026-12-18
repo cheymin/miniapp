@@ -1,7 +1,8 @@
-// 歌曲详情页：展示封面与信息，只提供下载，不提供播放。
+// 歌曲详情页：展示封面与信息，支持直接播放（原生 Player 纯音频）与下载进度条。
 
 import { defineComponent } from 'vue';
-import { showError, showSuccess } from '../../components/ToastMessage';
+import { Player } from 'langningchen';
+import { showError, showSuccess, showWarning } from '../../components/ToastMessage';
 import { normalizeImageUrl } from '../../utils/imageUtils';
 import { exec, exists, joinPath, shellQuote, statPath } from '../../utils/nativeShell';
 import { withTimeout } from '../../utils/async';
@@ -53,6 +54,16 @@ const musicDetail = defineComponent({
             downloadedBytes: 0,
             totalBytes: 0,
             progressTimer: null as number | null,
+
+            player: null as any,
+            playing: false,
+            playPaused: false,
+            playLoading: false,
+            playUrl: '',
+            playPosition: 0,
+            playDuration: 0,
+            playError: '',
+            playTimer: null as number | null,
         };
     },
 
@@ -66,9 +77,8 @@ const musicDetail = defineComponent({
         },
 
         durationText(): string {
-            if (!this.duration || this.duration <= 0) { return '--:--'; }
-            const total = Math.floor(this.duration);
-            return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+            const seconds = this.playDuration > 0 ? this.playDuration / 1000 : this.duration;
+            return this.formatTime(seconds);
         },
 
         progressWidth(): string {
@@ -83,6 +93,26 @@ const musicDetail = defineComponent({
                 return `已下载 ${this.formatSize(this.downloadedBytes)}`;
             }
             return '正在连接音源…';
+        },
+
+        playProgressWidth(): string {
+            if (this.playDuration <= 0) { return '0%'; }
+            return `${Math.max(0, Math.min(100, (this.playPosition / this.playDuration) * 100))}%`;
+        },
+
+        playTimeText(): string {
+            const total = this.playDuration > 0 ? this.playDuration / 1000 : this.duration;
+            return `${this.formatTime(this.playPosition / 1000)} / ${this.formatTime(total)}`;
+        },
+
+        playButtonText(): string {
+            if (this.playLoading) { return '加载中'; }
+            if (this.playing) { return '暂停'; }
+            if (this.playPaused) { return '继续'; }
+            if (this.playPosition > 0 && this.playDuration > 0 && this.playPosition < this.playDuration - 500) {
+                return '继续';
+            }
+            return '播放';
         },
 
         song(): Song {
@@ -108,15 +138,157 @@ const musicDetail = defineComponent({
         this.album = String(options.album || '');
         this.pic = String(options.pic || '');
         this.duration = Number(options.duration) || 0;
+        this.playDuration = this.duration > 0 ? Math.round(this.duration * 1000) : 0;
     },
 
     unmounted() {
         this.clearProgressTimer();
+        this.stopPlayTimer();
+        try {
+            if (this.player) {
+                this.player.control('stop');
+                this.player.detach();
+            }
+        } catch {
+            // 忽略停止异常
+        }
     },
 
     methods: {
         goBack() {
             this.$page.finish();
+        },
+
+        formatTime(seconds: number): string {
+            if (!Number.isFinite(seconds) || seconds <= 0) { return '00:00'; }
+            const total = Math.floor(seconds);
+            return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+        },
+
+        stopPlayTimer() {
+            if (this.playTimer !== null) {
+                clearInterval(this.playTimer);
+                this.playTimer = null;
+            }
+        },
+
+        startPlayTimer() {
+            this.stopPlayTimer();
+            this.playTimer = setInterval(() => {
+                if (!this.player) { return; }
+                try {
+                    const info = this.player.info();
+                    if (!info) { return; }
+                    this.playPosition = Math.max(0, Number(info.position) || 0);
+                    if (Number(info.duration) > 0) { this.playDuration = Number(info.duration); }
+                    if (info.error) {
+                        this.playError = String(info.error);
+                        this.playing = false;
+                        this.playPaused = false;
+                        this.stopPlayTimer();
+                        showError(`播放失败：${this.playError}`);
+                    } else if (info.eof) {
+                        this.playing = false;
+                        this.playPaused = false;
+                        this.playPosition = this.playDuration || this.playPosition;
+                        this.stopPlayTimer();
+                    } else if (this.playing && !info.playing && !info.paused) {
+                        this.playing = false;
+                    }
+                } catch {
+                    // 忽略轮询异常
+                }
+                this.$forceUpdate();
+            }, 350) as unknown as number;
+        },
+
+        async startPlayback(resume: boolean) {
+            if (this.playLoading || !this.id) { return; }
+            this.playLoading = true;
+            this.playError = '';
+            this.$forceUpdate();
+            try {
+                if (!this.playUrl) {
+                    this.status = '正在解析播放地址…';
+                    this.$forceUpdate();
+                    this.playUrl = await songDownloadUrl(this.song);
+                    if (this.status === '正在解析播放地址…') { this.status = ''; }
+                }
+                if (!this.player) { this.player = Player; }
+                const durationMs = this.playDuration > 0
+                    ? this.playDuration
+                    : (this.duration > 0 ? Math.round(this.duration * 1000) : 0);
+                const startMs = resume ? Math.max(0, this.playPosition) : 0;
+                try { this.player.control('stop'); } catch { /* 忽略 */ }
+                const ok = this.player.open('', this.playUrl, startMs, durationMs, 1);
+                if (!ok) {
+                    let detail = '';
+                    try { detail = this.player.info().error || ''; } catch { detail = ''; }
+                    throw new Error(detail || '音频解码启动失败');
+                }
+                this.playPosition = startMs;
+                if (durationMs > 0) { this.playDuration = durationMs; }
+                this.playing = true;
+                this.playPaused = false;
+                this.startPlayTimer();
+            } catch (e) {
+                this.playing = false;
+                this.playPaused = false;
+                this.playError = String(e || '播放失败');
+                this.status = this.playError;
+                showError(this.playError);
+            } finally {
+                this.playLoading = false;
+                this.$forceUpdate();
+            }
+        },
+
+        async togglePlay() {
+            if (this.playLoading) { return; }
+            if (this.playing) {
+                try { this.player?.control('pause'); } catch { /* 忽略 */ }
+                this.playing = false;
+                this.playPaused = true;
+                this.$forceUpdate();
+                return;
+            }
+            if (this.playPaused) {
+                try { this.player?.control('resume'); } catch { /* 忽略 */ }
+                this.playing = true;
+                this.playPaused = false;
+                this.startPlayTimer();
+                this.$forceUpdate();
+                return;
+            }
+            const atEnd = this.playDuration > 0 && this.playPosition >= this.playDuration - 500;
+            const resume = !atEnd && this.playPosition > 0 && !!this.playUrl;
+            if (atEnd) { this.playPosition = 0; }
+            await this.startPlayback(resume);
+        },
+
+        seekBy(deltaMs: number) {
+            if (!this.player || !this.playUrl) {
+                showWarning('请先点击播放');
+                return;
+            }
+            const duration = this.playDuration || (this.duration > 0 ? Math.round(this.duration * 1000) : 0);
+            let target = this.playPosition + deltaMs;
+            if (target < 0) { target = 0; }
+            if (duration > 0 && target > duration) { target = duration; }
+            const wasPaused = this.playPaused || !this.playing;
+            try {
+                const ok = this.player.control('seek', target);
+                if (!ok) { return; }
+            } catch {
+                return;
+            }
+            this.playPosition = target;
+            this.playing = !wasPaused;
+            this.playPaused = wasPaused;
+            if (wasPaused) {
+                try { this.player.control('pause'); } catch { /* 忽略 */ }
+            }
+            this.$forceUpdate();
         },
 
         async readDownloadedSize(path: string): Promise<number> {
@@ -181,7 +353,7 @@ const musicDetail = defineComponent({
                     this.downloadProgress = Math.min(99, Math.round((size / this.totalBytes) * 100));
                 }
                 this.$forceUpdate();
-            }, 600) as unknown as number;
+            }, 500) as unknown as number;
         },
 
         async download() {
@@ -206,6 +378,7 @@ const musicDetail = defineComponent({
                 await exec(`mkdir -p ${shellQuote(dir)}`);
 
                 const url = await songDownloadUrl(this.song);
+                if (!this.playUrl) { this.playUrl = url; }
                 const ext = detectExt(url);
                 const base = safeName(`${this.artist || '未知歌手'} - ${this.name}`);
 

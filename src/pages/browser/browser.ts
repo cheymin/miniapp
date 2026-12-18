@@ -1,10 +1,11 @@
-// 浏览器页：移植 LoliAPP browser 的工具栏/状态条布局，
-// 在当前环境没有原生 WebView 的情况下，用 curl 拉取页面并解析为可读文本与链接列表。
+// 浏览器页：Loli 风格工具栏 + 结构化阅读器。
+// 无原生 WebView 时，用 curl 拉取页面并解析为标题/段落/列表/图片/链接。
 
 import { defineComponent } from 'vue';
 import { openSystemInput } from '../../utils/systemInput';
-import { exec, readText, remove, shellQuote } from '../../utils/nativeShell';
+import { exec, readText, shellQuote } from '../../utils/nativeShell';
 import { withTimeout } from '../../utils/async';
+import { normalizeImageUrl } from '../../utils/imageUtils';
 
 export type browserOptions = {
     url?: string;
@@ -14,6 +15,16 @@ interface BrowserLink {
     text: string;
     url: string;
     host: string;
+}
+
+interface BrowserBlock {
+    type: 'h1' | 'h2' | 'h3' | 'p' | 'li' | 'quote' | 'code';
+    text: string;
+}
+
+interface BrowserImage {
+    url: string;
+    alt: string;
 }
 
 const UA = 'Mozilla/5.0 (Linux; armv7l) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36';
@@ -93,7 +104,7 @@ function resolveUrl(base: string, href: string): string {
     const baseMatch = /^(https?:\/\/[^\/]+)(\/[^?#]*)?/i.exec(base);
     if (!baseMatch) { return ''; }
     const origin = baseMatch[1];
-    let basePath = baseMatch[2] || '/';
+    const basePath = baseMatch[2] || '/';
 
     if (raw.startsWith('/')) { return `${origin}${raw}`; }
     if (raw.startsWith('?')) { return `${origin}${basePath}${raw}`; }
@@ -124,20 +135,86 @@ function extractTitle(html: string, fallbackUrl: string): string {
     return hostOf(fallbackUrl) || '新标签页';
 }
 
-function extractText(html: string): string {
+function extractDescription(html: string): string {
+    const patterns = [
+        /<meta[^>]+name\s*=\s*["']description["'][^>]+content\s*=\s*["']([^"']*)["']/i,
+        /<meta[^>]+content\s*=\s*["']([^"']*)["'][^>]+name\s*=\s*["']description["']/i,
+        /<meta[^>]+property\s*=\s*["']og:description["'][^>]+content\s*=\s*["']([^"']*)["']/i,
+    ];
+    for (const re of patterns) {
+        const match = re.exec(html);
+        if (match && match[1]) {
+            const text = decodeEntities(match[1]).replace(/\s+/g, ' ').trim();
+            if (text) { return text.slice(0, 160); }
+        }
+    }
+    return '';
+}
+
+function extractBlocks(html: string): BrowserBlock[] {
     let text = String(html || '');
     text = text.replace(/<!--[\s\S]*?-->/g, ' ');
-    text = text.replace(/<(script|style|noscript|svg|canvas|iframe|template)\b[\s\S]*?<\/\1>/gi, ' ');
-    text = text.replace(/<head\b[\s\S]*?<\/head>/gi, ' ');
+    text = text.replace(/<(script|style|noscript|svg|canvas|iframe|template|head|select|option)\b[\s\S]*?<\/\1>/gi, ' ');
+    text = text.replace(/<h1\b[^>]*>/gi, '\n§H1§').replace(/<\/h1>/gi, '\n');
+    text = text.replace(/<h2\b[^>]*>/gi, '\n§H2§').replace(/<\/h2>/gi, '\n');
+    text = text.replace(/<h[3-6]\b[^>]*>/gi, '\n§H3§').replace(/<\/h[3-6]>/gi, '\n');
+    text = text.replace(/<li\b[^>]*>/gi, '\n§LI§').replace(/<\/li>/gi, '\n');
+    text = text.replace(/<blockquote\b[^>]*>/gi, '\n§Q§').replace(/<\/blockquote>/gi, '\n');
+    text = text.replace(/<pre\b[^>]*>/gi, '\n§PRE§').replace(/<\/pre>/gi, '\n');
     text = text.replace(/<br\s*\/?>/gi, '\n');
-    text = text.replace(/<\/(p|div|section|article|li|tr|h[1-6]|header|footer|blockquote|pre|table)>/gi, '\n');
-    text = text.replace(/<(p|div|section|article|li|tr|h[1-6]|header|footer|blockquote|pre|table)\b[^>]*>/gi, '\n');
+    text = text.replace(/<img\b[^>]*>/gi, ' ');
+    text = text.replace(/<\/(p|div|section|article|main|header|footer|aside|tr|td|th|ul|ol|table|nav|figure|figcaption|dt|dd)>/gi, '\n');
+    text = text.replace(/<(p|div|section|article|main|header|footer|aside|tr|td|th|ul|ol|table|nav|figure|figcaption|dt|dd)\b[^>]*>/gi, '\n');
     text = text.replace(/<[^>]+>/g, ' ');
     text = decodeEntities(text);
-    text = text.replace(/[ \t\r\f\v]+/g, ' ');
-    text = text.replace(/\n\s*\n+/g, '\n');
-    const lines = text.split('\n').map((line) => line.trim()).filter(Boolean);
-    return lines.join('\n').slice(0, 14000);
+
+    const blocks: BrowserBlock[] = [];
+    const seen: Record<string, boolean> = Object.create(null);
+    const lines = text.split('\n');
+    for (const line of lines) {
+        if (blocks.length >= 220) { break; }
+        let value = line.replace(/[ \t\r\f\v\u00a0]+/g, ' ').trim();
+        if (!value) { continue; }
+        let type: BrowserBlock['type'] = 'p';
+        if (value.indexOf('§H1§') === 0) { type = 'h1'; value = value.slice(4).trim(); }
+        else if (value.indexOf('§H2§') === 0) { type = 'h2'; value = value.slice(4).trim(); }
+        else if (value.indexOf('§H3§') === 0) { type = 'h3'; value = value.slice(4).trim(); }
+        else if (value.indexOf('§LI§') === 0) { type = 'li'; value = value.slice(4).trim(); }
+        else if (value.indexOf('§Q§') === 0) { type = 'quote'; value = value.slice(3).trim(); }
+        else if (value.indexOf('§PRE§') === 0) { type = 'code'; value = value.slice(5).trim(); }
+        if (!value) { continue; }
+        if (value.length > 1600) { value = value.slice(0, 1600); }
+        const dedupeKey = `${type}:${value}`;
+        if (seen[dedupeKey]) { continue; }
+        seen[dedupeKey] = true;
+        blocks.push({ type, text: value });
+    }
+    return blocks;
+}
+
+function extractImages(html: string, baseUrl: string): BrowserImage[] {
+    const images: BrowserImage[] = [];
+    const seen: Record<string, boolean> = Object.create(null);
+    const re = /<img\b[^>]*>/gi;
+    let match: RegExpExecArray | null = re.exec(html);
+    while (match && images.length < 8) {
+        const tag = match[0];
+        const attrs: Record<string, string> = Object.create(null);
+        const attrRe = /([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g;
+        let am: RegExpExecArray | null = attrRe.exec(tag);
+        while (am) {
+            attrs[am[1].toLowerCase()] = am[2] !== undefined ? am[2] : (am[3] !== undefined ? am[3] : (am[4] || ''));
+            am = attrRe.exec(tag);
+        }
+        const rawSrc = attrs['data-src'] || attrs['data-original'] || attrs['src'] || '';
+        const url = resolveUrl(baseUrl, rawSrc);
+        if (url && /^https?:\/\//i.test(url) && !seen[url] && !/\.svg(?:[?#]|$)/i.test(url)) {
+            seen[url] = true;
+            images.push({ url, alt: decodeEntities(attrs['alt'] || '').slice(0, 40) });
+        }
+        match = re.exec(html);
+    }
+    return images;
 }
 
 function extractLinks(html: string, baseUrl: string): BrowserLink[] {
@@ -145,12 +222,12 @@ function extractLinks(html: string, baseUrl: string): BrowserLink[] {
     const seen: Record<string, boolean> = Object.create(null);
     const re = /<a\b[^>]*href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))[^>]*>([\s\S]*?)<\/a>/gi;
     let match: RegExpExecArray | null = re.exec(html);
-    while (match && links.length < 60) {
+    while (match && links.length < 50) {
         const href = match[1] !== undefined ? match[1] : (match[2] !== undefined ? match[2] : match[3]);
         const inner = match[4] || '';
         const text = decodeEntities(inner.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
         const url = resolveUrl(baseUrl, href || '');
-        if (url && /^https?:\/\//i.test(url) && !seen[url]) {
+        if (url && /^https?:\/\//i.test(url) && !seen[url] && text.length >= 1) {
             seen[url] = true;
             links.push({
                 text: (text || hostOf(url)).slice(0, 60),
@@ -170,7 +247,10 @@ const browser = defineComponent({
             url: START_URL,
             displayUrl: '',
             title: 'Pentool 浏览器',
-            content: '',
+            description: '',
+            blocks: [] as BrowserBlock[],
+            images: [] as BrowserImage[],
+            pageImage: '',
             links: [] as BrowserLink[],
             isStart: true,
             loading: false,
@@ -196,6 +276,10 @@ const browser = defineComponent({
 
         progressWidth(): string {
             return `${Math.max(0, Math.min(100, this.progress))}%`;
+        },
+
+        displayHost(): string {
+            return hostOf(this.url) || 'Pentool';
         },
     },
 
@@ -228,10 +312,11 @@ const browser = defineComponent({
 
         startProgress() {
             this.stopProgress();
-            this.progress = 8;
+            this.progress = 6;
             this.progressTimer = setInterval(() => {
                 if (!this.loading) { return; }
-                this.progress = Math.min(90, this.progress + 6);
+                const step = this.progress < 60 ? 9 : (this.progress < 85 ? 3 : 1);
+                this.progress = Math.min(92, this.progress + step);
                 this.$forceUpdate();
             }, 220) as unknown as number;
         },
@@ -248,14 +333,17 @@ const browser = defineComponent({
                     this.progress = 0;
                     this.$forceUpdate();
                 }
-            }, 280) as unknown as number;
+            }, 300) as unknown as number;
         },
 
         showStartPage() {
             this.url = START_URL;
             this.displayUrl = '';
             this.title = 'Pentool 浏览器';
-            this.content = '';
+            this.description = '';
+            this.blocks = [];
+            this.images = [];
+            this.pageImage = '';
             this.links = [];
             this.isStart = true;
             this.error = '';
@@ -287,7 +375,10 @@ const browser = defineComponent({
             this.url = target;
             this.displayUrl = target;
             this.title = hostOf(target) || '加载中…';
-            this.content = '';
+            this.description = '';
+            this.blocks = [];
+            this.images = [];
+            this.pageImage = '';
             this.links = [];
             this.statusText = '正在加载…';
             this.startProgress();
@@ -321,10 +412,15 @@ const browser = defineComponent({
 
                 if (httpCode >= 400) {
                     this.title = `HTTP ${httpCode}`;
-                    this.content = `页面返回错误状态 HTTP ${httpCode}。\n\n${effectiveUrl}`;
-                    this.links = [];
-                    this.error = `HTTP ${httpCode}`;
+                    this.error = `页面返回错误状态 HTTP ${httpCode}`;
+                    this.blocks = [{ type: 'p', text: `目标地址：${effectiveUrl}` }];
                     this.statusText = `加载失败 · HTTP ${httpCode}`;
+                } else if (contentType.indexOf('image/') >= 0) {
+                    this.title = '图片预览';
+                    this.pageImage = normalizeImageUrl(effectiveUrl, true);
+                    this.blocks = [{ type: 'p', text: effectiveUrl }];
+                    this.links = [{ text: '图片直链', url: effectiveUrl, host: hostOf(effectiveUrl) }];
+                    this.statusText = '图片内容';
                 } else if (
                     contentType.indexOf('html') >= 0 ||
                     contentType.indexOf('xhtml') >= 0 ||
@@ -332,9 +428,17 @@ const browser = defineComponent({
                 ) {
                     const html = rawBody || '';
                     this.title = extractTitle(html, effectiveUrl);
-                    this.content = extractText(html);
+                    this.description = extractDescription(html);
+                    this.blocks = extractBlocks(html);
+                    this.images = extractImages(html, effectiveUrl).map((img) => ({
+                        url: normalizeImageUrl(img.url, true),
+                        alt: img.alt,
+                    }));
                     this.links = extractLinks(html, effectiveUrl);
-                    this.statusText = `加载完成 · ${this.links.length} 个链接 · ${downloaded} 字节`;
+                    if (!this.blocks.length && !this.images.length) {
+                        this.blocks = [{ type: 'p', text: '页面内容可能由 JavaScript 动态生成，当前阅读模式没有解析到正文。' }];
+                    }
+                    this.statusText = `加载完成 · ${this.blocks.length} 段 · ${this.images.length} 图 · ${this.links.length} 链接`;
                 } else if (
                     contentType.indexOf('text/') >= 0 ||
                     contentType.indexOf('json') >= 0 ||
@@ -342,18 +446,12 @@ const browser = defineComponent({
                     contentType.indexOf('javascript') >= 0
                 ) {
                     this.title = hostOf(effectiveUrl) || '文本页面';
-                    this.content = decodeEntities(rawBody).slice(0, 14000);
-                    this.links = [];
+                    const raw = decodeEntities(rawBody).slice(0, 16000);
+                    this.blocks = raw.split('\n').filter((line) => line.trim()).map((line) => ({ type: 'code', text: line }));
                     this.statusText = `加载完成 · ${downloaded} 字节`;
-                } else if (contentType.indexOf('image/') >= 0) {
-                    this.title = '图片';
-                    this.content = `图片地址：\n${effectiveUrl}\n\n当前版本浏览器只解析文本内容，可复制链接到图库或下载工具中打开。`;
-                    this.links = [{ text: '图片直链', url: effectiveUrl, host: hostOf(effectiveUrl) }];
-                    this.statusText = '图片内容';
                 } else {
                     this.title = hostOf(effectiveUrl) || '不支持的内容';
-                    this.content = `暂不支持的内容类型：${contentType || '未知'}`;
-                    this.links = [];
+                    this.blocks = [{ type: 'p', text: `暂不支持的内容类型：${contentType || '未知'}` }];
                     this.statusText = '不支持的内容类型';
                 }
 
@@ -363,7 +461,8 @@ const browser = defineComponent({
             } catch (e) {
                 this.error = String(e || '加载失败');
                 this.title = '加载失败';
-                this.content = '';
+                this.blocks = [];
+                this.images = [];
                 this.links = [];
                 this.statusText = this.error;
             } finally {
@@ -420,6 +519,10 @@ const browser = defineComponent({
 
         openLinkUrl(url: string) {
             this.navigate(url, true);
+        },
+
+        blockClass(block: BrowserBlock): string {
+            return `page-block page-block-${block.type}`;
         },
     },
 });

@@ -25,7 +25,8 @@
                 <div class="gallery-path" @click="editPath">
                     <text class="gallery-path-text">{{ root }}</text>
                 </div>
-                <text class="gallery-count">{{ progressText }}</text>
+                <text v-if="pickFor === 'desktopBackground'" class="gallery-count">选一张图片设为桌面背景</text>
+                <text v-else class="gallery-count">{{ progressText }}</text>
                 <text class="gallery-refresh" @click="scan">刷新</text>
             </div>
 

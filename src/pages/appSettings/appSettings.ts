@@ -18,6 +18,9 @@ import storageIcon from '../../../images/home/storage.png';
 import transferIcon from '../../../images/home/transfer.png';
 import updateIcon from '../../../images/home/update.png';
 import aboutIcon from '../../../images/home/about.png';
+import fileIcon from '../../../images/home/file.png';
+import settingsIcon from '../../../images/home/settings.png';
+import browserIcon from '../../../images/home/browser.png';
 
 export type appSettingsOptions = {};
 
@@ -31,6 +34,21 @@ const appSettings = defineComponent({
             $page: {} as FalconPage<appSettingsOptions>,
             hasPassword: false,
             version: APP_VERSION,
+            icons: {
+                ai: aiIcon,
+                apps: appsIcon,
+                gallery: galleryIcon,
+                keyboard: keyboardIcon,
+                lock: lockIcon,
+                music: musicIcon,
+                storage: storageIcon,
+                transfer: transferIcon,
+                update: updateIcon,
+                about: aboutIcon,
+                file: fileIcon,
+                settings: settingsIcon,
+                browser: browserIcon,
+            },
             searchKeyword: '',
             activeSection: 'info',
             galleryDir: DEFAULT_SETTINGS.galleryDir,
@@ -107,6 +125,10 @@ const appSettings = defineComponent({
         this.refreshPasswordState();
         this.refreshSettings();
         this.loadDeviceInfo();
+    },
+
+    onShow() {
+        this.refreshSettings();
     },
 
     methods: {
@@ -307,23 +329,7 @@ const appSettings = defineComponent({
         },
 
         editDesktopBackground() {
-            openSystemInput(
-                () => this.desktopBackground,
-                async (value) => {
-                    const target = value.trim();
-                    try {
-                        await saveSettings({ desktopBackground: target });
-                        this.desktopBackground = target;
-                        showSuccess(target ? '桌面背景已设置' : '已恢复默认背景');
-                    } catch (e) {
-                        showError(`保存失败: ${e}`);
-                    }
-                },
-                (value) => {
-                    const target = value.trim();
-                    if (target && !target.startsWith('/')) { return '请输入绝对路径'; }
-                }
-            );
+            $falcon.navTo('gallery', { path: this.galleryDir, pickFor: 'desktopBackground' });
         },
 
         clearDesktopBackground() {
@@ -371,8 +377,8 @@ const appSettings = defineComponent({
             });
         },
 
-        openAiSettings() {
-            $falcon.navTo('aiSettings', {});
+        openAiSettings(section?: string) {
+            $falcon.navTo('aiSettings', { section: section || 'api' });
         },
 
         clearCache() {

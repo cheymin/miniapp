@@ -6880,3 +6880,38 @@ export function lookupPinyin(composing: string, limit = 12): PinyinCandidate[] {
     }
     return result;
 }
+
+/**
+ * 九宫格（T9）候选：按数字串匹配拼音音节，返回对应常用字。
+ * 例如 64 -> ni / mi 等音节下的汉字。
+ */
+export function lookupT9(digits: string, limit = 12): PinyinCandidate[] {
+    parseDict();
+    const key = String(digits || '').replace(/[^0-9]/g, '');
+    if (!key) { return []; }
+    const map = '22233344455566677778889999';
+    const result: PinyinCandidate[] = [];
+    const seen: Record<string, boolean> = Object.create(null);
+    const keys = Object.keys(charMap!);
+    for (const syllable of keys) {
+        if (syllable.length !== key.length) { continue; }
+        let matched = true;
+        for (let i = 0; i < key.length; i += 1) {
+            const ch = syllable.charCodeAt(i) - 97;
+            if (ch < 0 || ch > 25 || map.charAt(ch) !== key.charAt(i)) {
+                matched = false;
+                break;
+            }
+        }
+        if (!matched) { continue; }
+        const chars = charMap![syllable];
+        for (let i = 0; i < chars.length; i += 1) {
+            const word = chars.charAt(i);
+            if (seen[word]) { continue; }
+            seen[word] = true;
+            result.push({ text: word, consume: key.length });
+            if (result.length >= limit) { return result; }
+        }
+    }
+    return result;
+}

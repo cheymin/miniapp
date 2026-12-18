@@ -14,7 +14,6 @@ import aiIcon from '../../../images/home/ai.png';
 import galleryIcon from '../../../images/home/gallery.png';
 import fileIcon from '../../../images/home/file.png';
 import musicIcon from '../../../images/home/music.png';
-import videoIcon from '../../../images/home/video.png';
 import browserIcon from '../../../images/home/browser.png';
 import terminalIcon from '../../../images/home/terminal.png';
 import transferIcon from '../../../images/home/transfer.png';
@@ -75,7 +74,6 @@ const index = defineComponent({
                 { key: 'gallery', name: '图库', icon: galleryIcon },
                 { key: 'file', name: '文件', icon: fileIcon },
                 { key: 'music', name: '音乐', icon: musicIcon },
-                { key: 'video', name: '视频', icon: videoIcon },
                 { key: 'browser', name: '浏览器', icon: browserIcon },
                 { key: 'terminal', name: '终端', icon: terminalIcon },
                 { key: 'transfer', name: '快传', icon: transferIcon },

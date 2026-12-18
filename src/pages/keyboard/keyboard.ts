@@ -1,8 +1,8 @@
-// 自带键盘页：QWERTY + 数字/符号，插到光标位置。
+// 自带键盘页：移植 LoliAPP tools_keyboard 的布局与模式（英/中/九/数/符），左侧预览与光标。
 
 import { defineComponent } from 'vue';
 import { submitKeyboardResult } from '../../utils/keyboard';
-import { lookupPinyin, type PinyinCandidate } from '../../utils/pinyinDict';
+import { lookupPinyin, lookupT9, type PinyinCandidate } from '../../utils/pinyinDict';
 
 export type keyboardOptions = {};
 
@@ -27,6 +27,21 @@ const SYMBOL_ROWS: string[][] = [
     ['中/英', 'ABC', '空格', '清'],
 ];
 
+const T9_ROWS: string[][] = [
+    ['1', '2 ABC', '3 DEF'],
+    ['4 GHI', '5 JKL', '6 MNO'],
+    ['7 PQRS', '8 TUV', '9 WXYZ'],
+    ['清', '0', '⌫'],
+];
+
+const MODE_TABS = [
+    { id: 'en', label: '英' },
+    { id: 'cn', label: '中' },
+    { id: 't9', label: '九' },
+    { id: 'num', label: '数' },
+    { id: 'sym', label: '符' },
+];
+
 const keyboard = defineComponent({
     data() {
         return {
@@ -34,20 +49,22 @@ const keyboard = defineComponent({
             value: '',
             cursor: 0,
             shift: false,
-            layer: 'abc' as 'abc' | 'num' | 'sym',
+            mode: 'en' as 'en' | 'cn' | 't9' | 'num' | 'sym',
             placeholder: '请输入',
             maxlength: 2048,
             requestId: '',
             finished: false,
-            mode: 'en' as 'en' | 'cn',
             composing: '',
+            t9Digits: '',
+            modeTabs: MODE_TABS,
         };
     },
 
     computed: {
         rows(): string[][] {
-            if (this.layer === 'num') { return NUMBER_ROWS; }
-            if (this.layer === 'sym') { return SYMBOL_ROWS; }
+            if (this.mode === 'num') { return NUMBER_ROWS; }
+            if (this.mode === 'sym') { return SYMBOL_ROWS; }
+            if (this.mode === 't9') { return T9_ROWS; }
             return LETTER_ROWS;
         },
 
@@ -56,13 +73,23 @@ const keyboard = defineComponent({
         },
 
         hint(): string {
+            const modeLabel = this.mode === 'cn' ? '中' : this.mode === 't9' ? '九' : this.mode === 'num' ? '数' : this.mode === 'sym' ? '符' : '英';
             const base = this.value ? `${this.value.length}/${this.maxlength}` : this.placeholder;
-            return `${this.mode === 'cn' ? '中' : '英'} · ${base}`;
+            return `${modeLabel} · ${base}`;
         },
 
         candidates(): PinyinCandidate[] {
+            if (this.mode === 't9') {
+                return this.t9Digits ? lookupT9(this.t9Digits, 12) : [];
+            }
             if (this.mode !== 'cn' || !this.composing) { return []; }
             return lookupPinyin(this.composing, 12);
+        },
+
+        composingText(): string {
+            if (this.mode === 't9') { return this.t9Digits; }
+            if (this.mode === 'cn') { return this.composing || '拼音'; }
+            return '';
         },
     },
 
@@ -102,6 +129,19 @@ const keyboard = defineComponent({
             return 'kb-key';
         },
 
+        tabClass(id: string): string {
+            return 'kb-tab' + (this.mode === id ? ' kb-tab-on' : '');
+        },
+
+        setMode(mode: 'en' | 'cn' | 't9' | 'num' | 'sym') {
+            if (this.mode === 'cn' || this.mode === 't9') { this.commitBest(); }
+            this.mode = mode;
+            this.composing = '';
+            this.t9Digits = '';
+            this.shift = false;
+            this.$forceUpdate();
+        },
+
         insert(text: string): boolean {
             if (!text) { return false; }
             if (this.value.length + text.length > this.maxlength) { return false; }
@@ -112,6 +152,13 @@ const keyboard = defineComponent({
         },
 
         commitComposingRaw() {
+            if (this.mode === 't9') {
+                if (!this.t9Digits) { return; }
+                const raw = this.t9Digits;
+                this.t9Digits = '';
+                this.insert(raw);
+                return;
+            }
             if (!this.composing) { return; }
             const raw = this.composing;
             this.composing = '';
@@ -120,6 +167,11 @@ const keyboard = defineComponent({
 
         selectCandidate(candidate: PinyinCandidate) {
             if (!candidate) { return; }
+            if (this.mode === 't9') {
+                if (this.insert(candidate.text)) { this.t9Digits = ''; }
+                this.$forceUpdate();
+                return;
+            }
             if (this.insert(candidate.text)) {
                 this.composing = this.composing.slice(candidate.consume);
             }
@@ -127,6 +179,13 @@ const keyboard = defineComponent({
         },
 
         commitBest() {
+            if (this.mode === 't9') {
+                const list = this.candidates;
+                if (list.length) { this.selectCandidate(list[0]); }
+                else { this.commitComposingRaw(); }
+                return;
+            }
+            if (this.mode !== 'cn' || !this.composing) { return; }
             const list = this.candidates;
             if (list.length) {
                 this.selectCandidate(list[0]);
@@ -139,70 +198,109 @@ const keyboard = defineComponent({
             if (this.mode === 'cn') {
                 this.commitBest();
                 this.mode = 'en';
-            } else {
+            } else if (this.mode === 'en') {
                 this.mode = 'cn';
                 this.composing = '';
+            } else if (this.mode === 't9') {
+                this.commitBest();
+                this.mode = 'en';
+            } else {
+                this.mode = 'en';
             }
+            this.t9Digits = '';
+            this.$forceUpdate();
         },
 
         press(key: string) {
             if (key === '中/英') {
                 this.toggleMode();
-                this.$forceUpdate();
                 return;
             }
             if (key === '⇧') {
                 this.shift = !this.shift;
-            } else if (key === '⌫') {
+                this.$forceUpdate();
+                return;
+            }
+            if (key === '⌫') {
                 if (this.mode === 'cn' && this.composing) {
                     this.composing = this.composing.slice(0, -1);
+                } else if (this.mode === 't9' && this.t9Digits) {
+                    this.t9Digits = this.t9Digits.slice(0, -1);
                 } else if (this.cursor > 0) {
                     this.value = this.value.slice(0, this.cursor - 1) + this.value.slice(this.cursor);
                     this.cursor -= 1;
                 }
-            } else if (key === '←') {
-                if (this.composing) { this.commitBest(); }
+                this.$forceUpdate();
+                return;
+            }
+            if (key === '←') {
+                if (this.composing || this.t9Digits) { this.commitBest(); }
                 if (this.cursor > 0) { this.cursor -= 1; }
-            } else if (key === '→') {
-                if (this.composing) { this.commitBest(); }
+                this.$forceUpdate();
+                return;
+            }
+            if (key === '→') {
+                if (this.composing || this.t9Digits) { this.commitBest(); }
                 if (this.cursor < this.value.length) { this.cursor += 1; }
-            } else if (key === '空格') {
+                this.$forceUpdate();
+                return;
+            }
+            if (key === '空格') {
                 if (this.mode === 'cn' && this.composing) {
+                    this.commitBest();
+                } else if (this.mode === 't9' && this.t9Digits) {
                     this.commitBest();
                 } else {
                     this.insert(' ');
                 }
-            } else if (key === '清') {
+                return;
+            }
+            if (key === '清') {
                 this.value = '';
                 this.cursor = 0;
                 this.composing = '';
-            } else if (key === '123') {
-                if (this.composing) { this.commitBest(); }
-                this.layer = 'num';
-                this.shift = false;
-            } else if (key === '#+=') {
-                if (this.composing) { this.commitBest(); }
-                this.layer = 'sym';
-                this.shift = false;
-            } else if (key === 'ABC') {
-                if (this.composing) { this.commitBest(); }
-                this.layer = 'abc';
-                this.shift = false;
-            } else if (key === '取消') {
-                this.cancel();
+                this.t9Digits = '';
+                this.$forceUpdate();
                 return;
-            } else if (key === '确定') {
-                this.confirm();
+            }
+            if (key === '123') {
+                this.commitBest();
+                this.mode = 'num';
+                this.shift = false;
+                this.$forceUpdate();
                 return;
-            } else {
-                const isLetter = key.length === 1 && key >= 'a' && key <= 'z';
-                if (isLetter && this.mode === 'cn') {
-                    if (this.composing.length < 24) { this.composing += key; }
-                } else {
-                    if (this.composing) { this.commitBest(); }
-                    this.insert(isLetter && this.shift ? key.toUpperCase() : this.labelOf(key));
-                    if (isLetter) { this.shift = false; }
+            }
+            if (key === '#+=') {
+                this.commitBest();
+                this.mode = 'sym';
+                this.shift = false;
+                this.$forceUpdate();
+                return;
+            }
+            if (key === 'ABC') {
+                this.commitBest();
+                this.mode = 'en';
+                this.shift = false;
+                this.$forceUpdate();
+                return;
+            }
+
+            if (this.mode === 't9') {
+                const digit = key.charAt(0);
+                if (digit >= '0' && digit <= '9') {
+                    if (this.t9Digits.length < 12) { this.t9Digits += digit; }
+                    this.$forceUpdate();
                 }
+                return;
+            }
+
+            const isLetter = key.length === 1 && key >= 'a' && key <= 'z';
+            if (isLetter && this.mode === 'cn') {
+                if (this.composing.length < 24) { this.composing += key; }
+            } else {
+                if (this.composing) { this.commitBest(); }
+                this.insert(isLetter && this.shift ? key.toUpperCase() : this.labelOf(key));
+                if (isLetter) { this.shift = false; }
             }
             this.$forceUpdate();
         },

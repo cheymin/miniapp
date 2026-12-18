@@ -22,19 +22,33 @@
 #include <memory>
 #include <unordered_map>
 #include <mutex>
-#include "Database/Database.hpp"
+#include <nlohmann/json.hpp>
 #include "ConversationNode.hpp"
 #include "ConversationInfo.hpp"
 
+// 对话与配置统一使用 JSON 存储：
+//   /userdisk/.cheymin/chat/<conversationId>.json  每个对话一个文件
+//   /userdisk/.cheymin/ai_settings.json            API 密钥与模型参数
+// 旧版 SQLite 数据库只用于一次性迁移，迁移后重命名为 .migrated。
 class ConversationManager
 {
 private:
-    DATABASE database;
+    std::string chatDir = "/userdisk/.cheymin/chat";
+    std::string settingsPath = "/userdisk/.cheymin/ai_settings.json";
+    std::string legacyDbPath = "/userdisk/database/langningchen-ai.db";
     mutable std::mutex dbMutex;
+
+    std::string conversationPath(const std::string &conversationId) const;
+    nlohmann::json readJsonFile(const std::string &path, bool *ok = nullptr) const;
+    void writeJsonFile(const std::string &path, const nlohmann::json &data) const;
+    void ensureChatDir() const;
 
 public:
     ConversationManager();
     ~ConversationManager() = default;
+
+    bool hasLegacyData() const;
+    nlohmann::json migrateLegacy();
 
     std::vector<ConversationInfo> getConversationList();
     void createConversation(const std::string &title, std::string &outConversationId);
