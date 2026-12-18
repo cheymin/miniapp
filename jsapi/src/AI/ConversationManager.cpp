@@ -21,7 +21,10 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <cstring>
+#include <dirent.h>
 #include <filesystem>
+#include <sys/stat.h>
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
@@ -60,6 +63,74 @@ std::string asString(const std::unordered_map<std::string, std::string> &row, co
 {
     auto it = row.find(key);
     return it == row.end() ? fallback : it->second;
+}
+
+bool isLegacyDbFile(const std::string &path)
+{
+    if (path.empty()) return false;
+    struct stat st;
+    if (::stat(path.c_str(), &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0)
+        return false;
+    sqlite3 *db = nullptr;
+    if (sqlite3_open_v2(path.c_str(), &db, SQLITE_OPEN_READONLY, nullptr) != SQLITE_OK)
+    {
+        if (db) sqlite3_close(db);
+        return false;
+    }
+    bool ok = false;
+    sqlite3_stmt *stmt = nullptr;
+    const char *sql = "SELECT name FROM sqlite_master WHERE type='table' "
+                      "AND name IN ('conversations','conversation_nodes','api_settings')";
+    if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) == SQLITE_OK)
+    {
+        if (sqlite3_step(stmt) == SQLITE_ROW) ok = true;
+        sqlite3_finalize(stmt);
+    }
+    sqlite3_close(db);
+    return ok;
+}
+
+void scanLegacyDir(const std::string &dirPath, std::string &found)
+{
+    if (!found.empty()) return;
+    DIR *dir = ::opendir(dirPath.c_str());
+    if (!dir) return;
+    struct dirent *entry = nullptr;
+    while ((entry = ::readdir(dir)) != nullptr)
+    {
+        std::string name = entry->d_name;
+        if (name == "." || name == "..") continue;
+        if (name.size() < 3 || name.compare(name.size() - 3, 3, ".db") != 0) continue;
+        std::string full = dirPath + "/" + name;
+        if (isLegacyDbFile(full))
+        {
+            found = full;
+            break;
+        }
+    }
+    ::closedir(dir);
+}
+
+std::string findLegacyDatabase(const std::string &primaryPath)
+{
+    if (isLegacyDbFile(primaryPath)) return primaryPath;
+    const std::string candidates[] = {
+        "/userdisk/database/langningchen-ai.db",
+        "/userdisk/database/ai.db",
+        "/userdisk/database/chat.db",
+        "/userdisk/.langningchen/ai.db",
+        "/userdisk/.langningchen/langningchen-ai.db",
+        "/userdisk/langningchen-ai.db",
+    };
+    for (const auto &path : candidates)
+    {
+        if (isLegacyDbFile(path)) return path;
+    }
+    std::string found;
+    scanLegacyDir("/userdisk/database", found);
+    if (found.empty()) scanLegacyDir("/userdisk/.langningchen", found);
+    if (found.empty()) scanLegacyDir("/userdisk/.cheymin", found);
+    return found;
 }
 } // namespace
 
@@ -127,10 +198,7 @@ void ConversationManager::writeJsonFile(const std::string &path, const nlohmann:
 
 bool ConversationManager::hasLegacyData() const
 {
-    std::error_code ec;
-    if (!fs::exists(legacyDbPath, ec))
-        return false;
-    return fs::file_size(legacyDbPath, ec) > 0 && !ec;
+    return !findLegacyDatabase(legacyDbPath).empty();
 }
 
 nlohmann::json ConversationManager::migrateLegacy()
@@ -143,7 +211,8 @@ nlohmann::json ConversationManager::migrateLegacy()
         {"settings", false},
     };
     std::error_code ec;
-    if (!fs::exists(legacyDbPath, ec))
+    const std::string dbPath = findLegacyDatabase(legacyDbPath);
+    if (dbPath.empty())
         return result;
 
     ensureChatDir();
@@ -159,7 +228,7 @@ nlohmann::json ConversationManager::migrateLegacy()
         if (valid && data.is_object() && data.contains("nodes") && data["nodes"].is_array() && data["nodes"].empty())
             fs::remove(entry.path(), ec);
     }
-    DATABASE database(legacyDbPath);
+    DATABASE database(dbPath);
 
     // 1) 迁移 API 设置到 /userdisk/.cheymin/ai_settings.json
     try
@@ -260,11 +329,11 @@ nlohmann::json ConversationManager::migrateLegacy()
     // 3) 迁移完成后重命名旧数据库，避免重复提示迁移
     if (result["migrated"].get<bool>())
     {
-        std::string backup = legacyDbPath + ".migrated";
+        std::string backup = dbPath + ".migrated";
         fs::remove(backup, ec);
-        fs::rename(legacyDbPath, backup, ec);
-        fs::remove(legacyDbPath + "-wal", ec);
-        fs::remove(legacyDbPath + "-shm", ec);
+        fs::rename(dbPath, backup, ec);
+        fs::remove(dbPath + "-wal", ec);
+        fs::remove(dbPath + "-shm", ec);
     }
     return result;
 }

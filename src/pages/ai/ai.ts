@@ -21,6 +21,7 @@ const ai = defineComponent({
             jumpToMessageId: '',
             highlightMessageId: '',
             hasLegacy: false,
+            nativeStale: false,
             migrating: false,
             streamScrollTimer: null as number | null,
             currentConversationId: '',
@@ -135,8 +136,15 @@ const ai = defineComponent({
 
         refreshLegacyState() {
             try {
-                this.hasLegacy = !!AI.hasLegacyData();
+                if (typeof (AI as any).hasLegacyData !== 'function') {
+                    this.nativeStale = true;
+                    this.hasLegacy = false;
+                } else {
+                    this.nativeStale = false;
+                    this.hasLegacy = !!AI.hasLegacyData();
+                }
             } catch {
+                this.nativeStale = true;
                 this.hasLegacy = false;
             }
             this.$forceUpdate();

@@ -143,13 +143,13 @@
                                     <text class="as-row-sub" lines="1">/userdisk/.cheymin/ai_settings.json</text>
                                 </div>
                             </div>
-                            <div v-if="hasLegacy" class="as-row as-row-line" @click="migrateLegacy">
+                            <div class="as-row as-row-line" @click="migrateLegacy">
                                 <div class="as-icon-box"><image class="as-icon" :src="icons.lock" :style="{ width: '20px', height: '20px' }" /></div>
                                 <div class="as-row-body">
                                     <text class="as-row-title">迁移旧版数据库</text>
-                                    <text class="as-row-sub" lines="1">转换为 JSON 并保留旧数据备份</text>
+                                    <text class="as-row-sub" lines="1">{{ hasLegacy ? '检测到旧数据库，转换为 JSON 并保留备份' : '未检测到旧数据库，可点击重新检测' }}</text>
                                 </div>
-                                <text class="as-row-value">{{ migrating ? '迁移中…' : '迁移' }}</text>
+                                <text class="as-row-value">{{ migrating ? '迁移中…' : (hasLegacy ? '迁移' : '检测') }}</text>
                             </div>
                         </div>
                         <text class="as-tip">对话与配置全部以 JSON 文件保存，不再使用 SQLite 数据库。</text>

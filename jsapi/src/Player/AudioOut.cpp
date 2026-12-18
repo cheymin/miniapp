@@ -1,6 +1,9 @@
 #include "AudioOut.hpp"
 
+#include <algorithm>
 #include <cstdio>
+#include <dirent.h>
+#include <vector>
 #include <cstring>
 #include <ctime>
 #include <dlfcn.h>
@@ -113,13 +116,6 @@ void fillConfig(unsigned char* raw, size_t size, int layout, unsigned int ch, un
     }
 }
 
-unsigned int clampValue(unsigned int value, unsigned int lo, unsigned int hi)
-{
-    if (lo > 0 && value < lo) return lo;
-    if (hi > 0 && hi >= lo && value > hi) return hi;
-    return value;
-}
-
 long long nowMs()
 {
     timespec ts;
@@ -151,43 +147,66 @@ bool AudioOut::open(int preferredRate, int channels)
         return false;
     }
     if (channels <= 0) channels = 2;
-    if (preferredRate <= 0) preferredRate = 48000;
+    if (preferredRate <= 0) preferredRate = 44100;
 
-    struct Card
+    struct CardDev
     {
         unsigned int card;
         unsigned int dev;
     };
-    static const Card cards[] = {{0, 0}, {1, 0}, {2, 0}, {0, 1}};
-
-    unsigned int rates[4];
-    int rateCount = 0;
-    const unsigned int preferred[3] = {
-        static_cast<unsigned int>(preferredRate), 48000u, 44100u};
-    for (unsigned int value : preferred)
-    {
-        if (rateCount == 0 || rates[rateCount - 1] != value)
+    std::vector<CardDev> devices;
+    auto addDevice = [&devices](unsigned int card, unsigned int dev) {
+        for (const auto& item : devices)
         {
-            rates[rateCount++] = value;
-            if (rateCount >= 4) break;
+            if (item.card == card && item.dev == dev) return;
         }
+        devices.push_back({card, dev});
+    };
+
+    // 扫描 /dev/snd，避免写死声卡号（A6P 扬声器为 card0，Type-C 耳机可能是 card1+）
+    DIR* dir = ::opendir("/dev/snd");
+    if (dir != nullptr)
+    {
+        struct dirent* entry = nullptr;
+        while ((entry = ::readdir(dir)) != nullptr)
+        {
+            unsigned int card = 0;
+            unsigned int dev = 0;
+            char tail = 0;
+            if (::sscanf(entry->d_name, "pcmC%uD%up%c", &card, &dev, &tail) == 2)
+            {
+                addDevice(card, dev);
+            }
+        }
+        ::closedir(dir);
     }
+    addDevice(0, 0);
+    addDevice(1, 0);
+    addDevice(0, 1);
+    std::sort(devices.begin(), devices.end(), [](const CardDev& a, const CardDev& b) {
+        if (a.card != b.card) return a.card < b.card;
+        return a.dev < b.dev;
+    });
 
-    static const unsigned int periodSizes[3] = {1024u, 512u, 480u};
-    static const unsigned int periodCounts[2] = {4u, 2u};
+    const unsigned int rateCandidates[6] = {
+        static_cast<unsigned int>(preferredRate), 44100u, 48000u, 32000u, 22050u, 16000u};
+    static const unsigned int periodSizes[5] = {1024u, 512u, 480u, 960u, 256u};
+    static const unsigned int periodCounts[3] = {4u, 2u, 8u};
 
-    for (const auto& target : cards)
+    auto clampValue = [](unsigned int value, unsigned int lo, unsigned int hi) {
+        if (lo > 0 && hi >= lo && value < lo) return lo;
+        if (lo > 0 && hi >= lo && value > hi) return hi;
+        return value;
+    };
+
+    for (const auto& target : devices)
     {
         char node[48];
         ::snprintf(node, sizeof(node), "/dev/snd/pcmC%uD%up", target.card, target.dev);
         if (::access(node, R_OK | W_OK) != 0) continue;
 
-        unsigned int minCh = 0;
-        unsigned int maxCh = 0;
-        unsigned int minPs = 0;
-        unsigned int maxPs = 0;
-        unsigned int minPc = 0;
-        unsigned int maxPc = 0;
+        unsigned int minCh = 0, maxCh = 0, minRate = 0, maxRate = 0;
+        unsigned int minPs = 0, maxPs = 0, minPc = 0, maxPc = 0;
         bool allowS16 = true;
         bool allowS32 = false;
         if (gTa.paramsGet != nullptr && gTa.paramsFree != nullptr)
@@ -199,6 +218,8 @@ bool AudioOut::open(int preferredRate, int channels)
                 {
                     minCh = gTa.paramsMin(params, kParamChannels);
                     maxCh = gTa.paramsMax(params, kParamChannels);
+                    minRate = gTa.paramsMin(params, kParamRate);
+                    maxRate = gTa.paramsMax(params, kParamRate);
                     minPs = gTa.paramsMin(params, kParamPeriodSize);
                     maxPs = gTa.paramsMax(params, kParamPeriodSize);
                     minPc = gTa.paramsMin(params, kParamPeriods);
@@ -213,31 +234,60 @@ bool AudioOut::open(int preferredRate, int channels)
             }
         }
 
-        for (int ri = 0; ri < rateCount; ++ri)
+        std::vector<unsigned int> channelsList;
+        for (int variant = 0; variant < 2; ++variant)
         {
-            unsigned int rate = rates[ri];
-            for (int channelVariant = 0; channelVariant < 2; ++channelVariant)
+            unsigned int value = variant == 0 ? static_cast<unsigned int>(channels) : 1u;
+            if (variant == 1 && channels == 1) continue;
+            if (minCh > 0 && maxCh >= minCh && (value < minCh || value > maxCh)) continue;
+            if (std::find(channelsList.begin(), channelsList.end(), value) == channelsList.end())
+                channelsList.push_back(value);
+        }
+        if (channelsList.empty()) channelsList.push_back(static_cast<unsigned int>(channels));
+
+        std::vector<unsigned int> formats;
+        if (allowS16) formats.push_back(kFmtS16);
+        if (allowS32) formats.push_back(kFmtS32);
+        if (formats.empty()) formats.push_back(kFmtS16);
+
+        std::vector<unsigned int> rates;
+        for (unsigned int candidate : rateCandidates)
+        {
+            unsigned int value = clampValue(candidate, minRate, maxRate);
+            if (std::find(rates.begin(), rates.end(), value) == rates.end())
+                rates.push_back(value);
+        }
+
+        std::vector<unsigned int> psList;
+        for (unsigned int candidate : periodSizes)
+        {
+            unsigned int value = clampValue(candidate, minPs, maxPs);
+            if (value > 0 && std::find(psList.begin(), psList.end(), value) == psList.end())
+                psList.push_back(value);
+        }
+        std::vector<unsigned int> pcList;
+        for (unsigned int candidate : periodCounts)
+        {
+            unsigned int value = clampValue(candidate, minPc, maxPc);
+            if (value > 0 && std::find(pcList.begin(), pcList.end(), value) == pcList.end())
+                pcList.push_back(value);
+        }
+
+        for (unsigned int rate : rates)
+        {
+            for (unsigned int hwCh : channelsList)
             {
-                unsigned int hwCh = channelVariant == 0 ? static_cast<unsigned int>(channels) : 1u;
-                if (channelVariant == 1 && channels == 1) continue;
-                if (minCh > 0 && maxCh >= minCh && (hwCh < minCh || hwCh > maxCh)) continue;
-
-                for (int formatVariant = 0; formatVariant < 2; ++formatVariant)
+                for (unsigned int fmt : formats)
                 {
-                    if (formatVariant == 0 && !allowS16) continue;
-                    if (formatVariant == 1 && !allowS32) continue;
-
-                    for (int layout = 0; layout < 2; ++layout)
+                    for (int layout = 0; layout < 2 && pcm == nullptr; ++layout)
                     {
-                        for (unsigned int basePs : periodSizes)
+                        for (unsigned int ps : psList)
                         {
-                            unsigned int ps = clampValue(basePs, minPs, maxPs);
-                            for (unsigned int basePc : periodCounts)
+                            if (pcm != nullptr) break;
+                            for (unsigned int pc : pcList)
                             {
-                                unsigned int pc = clampValue(basePc, minPc, maxPc);
                                 unsigned char cfg[96];
-                                fillConfig(cfg, sizeof(cfg), layout, hwCh, rate, ps, pc,
-                                           formatVariant == 0 ? kFmtS16 : kFmtS32);
+                                fillConfig(cfg, sizeof(cfg), layout, hwCh, rate, ps, pc, fmt);
                                 ta_pcm* handle = gTa.open(target.card, target.dev, 0u, cfg);
                                 if (handle == nullptr) continue;
                                 if (gTa.isReady != nullptr && !gTa.isReady(handle))
@@ -259,13 +309,11 @@ bool AudioOut::open(int preferredRate, int channels)
                                 sampleRate = static_cast<int>(rate);
                                 channelCount = channels;
                                 hwChannels = static_cast<int>(hwCh);
-                                hwFormat = formatVariant;
+                                hwFormat = fmt == kFmtS32 ? 1 : 0;
                                 lastError.clear();
                                 break;
                             }
-                            if (pcm != nullptr) break;
                         }
-                        if (pcm != nullptr) break;
                     }
                     if (pcm != nullptr) break;
                 }
@@ -282,7 +330,6 @@ bool AudioOut::open(int preferredRate, int channels)
         return false;
     }
 
-    // 系统音量共享内存（只读），用于软件增益
     int shmId = ::shmget(static_cast<key_t>(0x7663746c), 24, 0);
     if (shmId >= 0)
     {

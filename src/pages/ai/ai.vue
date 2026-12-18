@@ -6,6 +6,13 @@
                 <text :class="'ai-state' + (isStreaming ? ' ai-state-busy' : '')">{{ isStreaming ? '生成中…' : '就绪' }}</text>
             </div>
 
+            <div v-if="nativeStale" class="migration-card">
+                <div class="migration-info">
+                    <text class="migration-title">检测到旧版原生组件</text>
+                    <text class="migration-desc" lines="1">请完全退出应用后重新打开以加载新版本</text>
+                </div>
+            </div>
+
             <div v-if="hasLegacy" class="migration-card">
                 <div class="migration-info">
                     <text class="migration-title">检测到旧版数据库</text>

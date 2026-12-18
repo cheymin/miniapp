@@ -2,7 +2,7 @@
 
 import { defineComponent } from 'vue';
 import { showError, showSuccess } from '../../components/ToastMessage';
-import { APP_VERSION, DEVICE_MODEL, GITHUB_OWNER, RELEASE_REPO } from '../../utils/appInfo';
+import { APP_ID, APP_VERSION, DEVICE_MODEL, GITHUB_OWNER, RELEASE_REPO } from '../../utils/appInfo';
 import { exec, shellQuote } from '../../utils/nativeShell';
 import { withTimeout } from '../../utils/async';
 import { installAmrPackage } from '../../utils/appRegistry';
@@ -319,9 +319,14 @@ const update = defineComponent({
 
                 const result = await withTimeout(installAmrPackage(this.downloadPath), 30000, '安装超时');
                 this.status = 'updated';
-                this.hint = `安装完成：${result || '请重启应用'}`;
-                showSuccess('更新已安装，请重启应用');
+                this.hint = '安装完成，正在重启应用…';
+                showSuccess('更新已安装，正在重启应用');
                 exec(`rm -f ${shellQuote(this.downloadPath)} 2>/dev/null; true`).catch(() => undefined);
+                // 原生库只有重新拉起应用进程才会加载新版
+                exec(`miniapp_cli start ${APP_ID} > /dev/null 2>&1 &`).catch(() => undefined);
+                setTimeout(() => {
+                    try { this.$page.finish(); } catch { /* 忽略 */ }
+                }, 800);
             } catch (e) {
                 this.clearProgressTimer();
                 this.status = 'error';

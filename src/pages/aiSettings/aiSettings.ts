@@ -166,7 +166,8 @@ const aiSettings = defineComponent({
                 if (result && result.migrated) {
                     showSuccess(`已迁移 ${result.conversations} 个对话到 JSON`);
                 } else {
-                    showError('未找到可迁移的数据');
+                    this.refreshLegacy();
+                    showError('未找到可迁移的旧数据库');
                 }
             } catch (e) {
                 showError(e as string || '迁移失败');

@@ -338,13 +338,23 @@ bool PlayerCore::startAudio(int64_t startMs)
         std::lock_guard<std::mutex> lock(mutex);
         source = audioSource;
     }
-    if (source.empty()) return false;
+    if (source.empty())
+    {
+        std::lock_guard<std::mutex> lock(mutex);
+        if (lastError.empty()) lastError = "音频源为空";
+        return false;
+    }
     std::string ffmpeg = findFfmpeg();
-    if (ffmpeg.empty()) return false;
+    if (ffmpeg.empty())
+    {
+        std::lock_guard<std::mutex> lock(mutex);
+        if (lastError.empty()) lastError = "未找到 /usr/bin/ffmpeg";
+        return false;
+    }
 
-    // 优先 tinyalsa 直出；A6 系列用 aplay 打不开 default 设备，会完全没声音
-    const bool useTinyAlsa = audioOut.open(48000, 2);
-    const int rate = useTinyAlsa ? audioOut.rate() : 48000;
+    // A6P 硬件实测 44100Hz/2ch 可直接打开，优先 44100；tinyalsa 不可用时再回落 aplay
+    const bool useTinyAlsa = audioOut.open(44100, 2);
+    const int rate = useTinyAlsa ? audioOut.rate() : 44100;
     const int channels = 2;
 
     char ss[32];
@@ -376,6 +386,8 @@ bool PlayerCore::startAudio(int64_t startMs)
     if (::pipe(fds) != 0)
     {
         audioOut.close();
+        std::lock_guard<std::mutex> lock(mutex);
+        if (lastError.empty()) lastError = "创建音频管道失败";
         return false;
     }
 
@@ -388,6 +400,8 @@ bool PlayerCore::startAudio(int64_t startMs)
         {
             ::close(fds[0]);
             audioOut.close();
+            std::lock_guard<std::mutex> lock(mutex);
+            if (lastError.empty()) lastError = "启动音频解码进程失败";
             return false;
         }
         audioFfmpegPid = decoder;
@@ -407,7 +421,12 @@ bool PlayerCore::startAudio(int64_t startMs)
                 if (frames == 0) continue;
                 const int written = audioOut.write(
                     reinterpret_cast<const int16_t*>(buffer.data()), static_cast<int>(frames));
-                if (written < 0) break;
+                if (written < 0)
+                {
+                    std::lock_guard<std::mutex> lock(mutex);
+                    if (lastError.empty()) lastError = audioOut.error().empty() ? "写入声卡失败" : audioOut.error();
+                    break;
+                }
                 size_t consumed = frames * frameBytes;
                 if (consumed < filled)
                 {
@@ -437,19 +456,29 @@ bool PlayerCore::startAudio(int64_t startMs)
         return true;
     }
 
-    // 回落：ffmpeg -> aplay
+    // 回落：ffmpeg -> aplay，显式依次尝试 plughw/hw/default（A6P 的 default 设备打不开）
+    const std::string alsaError = audioOut.error();
     std::string aplay = findAplay();
     if (aplay.empty())
     {
         if (decoder > 0) terminateGroup(decoder);
         ::close(fds[0]);
+        std::lock_guard<std::mutex> lock(mutex);
+        if (lastError.empty())
+        {
+            lastError = alsaError.empty() ? "音频输出不可用（tinyalsa 与 aplay 均不可用）"
+                                          : ("音频输出不可用：" + alsaError);
+        }
         return false;
     }
 
-    std::vector<std::string> sinkArgs = {
-        aplay, "-q", "-f", "S16_LE", "-c", std::to_string(channels),
-        "-r", std::to_string(rate),
-    };
+    std::string rateText = std::to_string(rate);
+    std::string channelText = std::to_string(channels);
+    std::string sinkCommand =
+        aplay + " -q -D plughw:0,0 -f S16_LE -c " + channelText + " -r " + rateText +
+        " || " + aplay + " -q -D hw:0,0 -f S16_LE -c " + channelText + " -r " + rateText +
+        " || " + aplay + " -q -f S16_LE -c " + channelText + " -r " + rateText;
+    std::vector<std::string> sinkArgs = {"/bin/sh", "-c", sinkCommand};
     pid_t sink = spawnProcess(sinkArgs, fds[0], STDIN_FILENO);
     ::close(fds[0]);
 
@@ -457,6 +486,8 @@ bool PlayerCore::startAudio(int64_t startMs)
     {
         terminateGroup(decoder);
         terminateGroup(sink);
+        std::lock_guard<std::mutex> lock(mutex);
+        if (lastError.empty()) lastError = "启动音频播放进程失败";
         return false;
     }
 

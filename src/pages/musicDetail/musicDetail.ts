@@ -60,6 +60,7 @@ const musicDetail = defineComponent({
             playPaused: false,
             playLoading: false,
             playUrl: '',
+            playLocalPath: '',
             playPosition: 0,
             playDuration: 0,
             playError: '',
@@ -142,19 +143,39 @@ const musicDetail = defineComponent({
     },
 
     unmounted() {
-        this.clearProgressTimer();
-        this.stopPlayTimer();
-        try {
-            if (this.player) {
-                this.player.control('stop');
-                this.player.detach();
-            }
-        } catch {
-            // 忽略停止异常
-        }
+        this.shutdown();
     },
 
     methods: {
+        // 本框架页面关闭走 onUnload/onHide，不保证触发 Vue 的 unmounted
+        onUnload() {
+            this.shutdown();
+        },
+
+        onHide() {
+            this.shutdown();
+        },
+
+        shutdown() {
+            this.clearProgressTimer();
+            this.stopPlayTimer();
+            try {
+                if (this.player) {
+                    this.player.control('stop');
+                    this.player.detach();
+                }
+            } catch {
+                // 忽略停止异常
+            }
+            if (this.playLocalPath) {
+                const path = this.playLocalPath;
+                this.playLocalPath = '';
+                exec(`rm -f ${shellQuote(path)} 2>/dev/null; true`).catch(() => undefined);
+            }
+            this.playing = false;
+            this.playPaused = false;
+        },
+
         goBack() {
             this.$page.finish();
         },
@@ -190,7 +211,12 @@ const musicDetail = defineComponent({
                     } else if (info.eof) {
                         this.playing = false;
                         this.playPaused = false;
-                        this.playPosition = this.playDuration || this.playPosition;
+                        if (this.playPosition < 1500 && this.playDuration > 5000) {
+                            this.playError = '播放失败：音频解码失败';
+                            showError(this.playError);
+                        } else {
+                            this.playPosition = this.playDuration || this.playPosition;
+                        }
                         this.stopPlayTimer();
                     } else if (this.playing && !info.playing && !info.paused) {
                         this.playing = false;
@@ -215,12 +241,40 @@ const musicDetail = defineComponent({
                     if (this.status === '正在解析播放地址…') { this.status = ''; }
                 }
                 if (!this.player) { this.player = Player; }
+                // 先缓存到本地再交给 ffmpeg，避免远程 TLS/Referer 限制导致解码失败
+                if (!this.playLocalPath) {
+                    this.status = '正在缓存音频…';
+                    this.$forceUpdate();
+                    const ext = detectExt(this.playUrl);
+                    const local = `/tmp/cheymin-music-play-${Date.now()}.${ext}`;
+                    await exec('mkdir -p /tmp/cheymin-music-play');
+                    const meta = await withTimeout(
+                        exec(
+                            `curl -s -k -L --connect-timeout 15 --max-time 180 ` +
+                            `-A 'Mozilla/5.0 (Linux; armv7l)' ` +
+                            `-o ${shellQuote(local)} -w '%{http_code} %{content_type}' ${shellQuote(this.playUrl)}`
+                        ),
+                        190000,
+                        ''
+                    );
+                    const parts = String(meta || '').trim().split(/\s+/);
+                    const httpCode = Number(parts[0]) || 0;
+                    const contentType = (parts[1] || '').toLowerCase();
+                    const info = await statPath(local);
+                    if (!meta || httpCode >= 400 || !info || info.dir || info.size <= 0 ||
+                        contentType.indexOf('json') >= 0 || contentType.indexOf('html') >= 0) {
+                        await exec(`rm -f ${shellQuote(local)} 2>/dev/null; true`).catch(() => undefined);
+                        throw new Error('音频源返回异常，无法播放');
+                    }
+                    this.playLocalPath = local;
+                    if (this.status === '正在缓存音频…') { this.status = ''; }
+                }
                 const durationMs = this.playDuration > 0
                     ? this.playDuration
                     : (this.duration > 0 ? Math.round(this.duration * 1000) : 0);
                 const startMs = resume ? Math.max(0, this.playPosition) : 0;
                 try { this.player.control('stop'); } catch { /* 忽略 */ }
-                const ok = this.player.open('', this.playUrl, startMs, durationMs, 1);
+                const ok = this.player.open('', this.playLocalPath, startMs, durationMs, 1);
                 if (!ok) {
                     let detail = '';
                     try { detail = this.player.info().error || ''; } catch { detail = ''; }
