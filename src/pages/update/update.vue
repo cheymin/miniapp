@@ -13,11 +13,11 @@
                     <text :class="'upd-status ' + statusClass">{{ statusText }}</text>
                 </div>
                 <text class="upd-hint">{{ hint || '点击检查更新，从 GitHub Release 获取新版本' }}</text>
-                <div v-if="latestVersion" class="upd-line">
-                    <text class="upd-line-label">最新版本</text>
-                    <text class="upd-line-value">v{{ latestVersion }}</text>
+                <div v-if="selectedVersion" class="upd-line">
+                    <text class="upd-line-label">已选版本</text>
+                    <text class="upd-line-value">v{{ selectedVersion }}</text>
                 </div>
-                <div v-if="latestVersion && fileSize > 0" class="upd-line">
+                <div v-if="selectedVersion && fileSize > 0" class="upd-line">
                     <text class="upd-line-label">安装包</text>
                     <text class="upd-line-value">{{ deviceModel }} · {{ formattedFileSize }}</text>
                 </div>
@@ -33,6 +33,23 @@
                     <text :class="'upd-btn upd-btn-main ' + (canInstall && !busy ? '' : 'upd-btn-disabled')"
                         @click="downloadUpdate">{{ installButtonText }}</text>
                 </div>
+            </div>
+
+            <div class="upd-card">
+                <div class="upd-releases-head">
+                    <text class="upd-card-title">选择版本</text>
+                    <text class="upd-releases-count">最近 {{ releases.length }} 个版本</text>
+                </div>
+                <div v-for="rel in releases" :key="rel.version"
+                    :class="'upd-release' + (selectedVersion === rel.version ? ' upd-release-active' : '')"
+                    @click="selectRelease(rel.version)">
+                    <div class="upd-release-main">
+                        <text class="upd-release-version">v{{ rel.version }}</text>
+                        <text class="upd-release-meta">{{ formatDate(rel.publishedAt) }}{{ rel.fileSize > 0 ? ' · ' + formatSize(rel.fileSize) : ' · 无安装包' }}</text>
+                    </div>
+                    <text :class="releaseTagClass(rel.version)">{{ releaseTag(rel.version) }}</text>
+                </div>
+                <text v-if="!releases.length && !busy" class="upd-tip">暂无可选版本，点击“检查更新”重新拉取</text>
             </div>
 
             <div class="upd-card">
@@ -52,14 +69,7 @@
 
             <div class="upd-card">
                 <text class="upd-card-title">高级</text>
-                <div class="upd-row" @click="toggleUnlock">
-                    <div class="upd-row-main">
-                        <text class="upd-row-title">解锁安装限制</text>
-                        <text class="upd-row-desc">{{ unlockInstall ? '可安装任意版本（需设备匹配）' : '仅允许安装新版本' }}</text>
-                    </div>
-                    <text class="upd-row-action">{{ unlockInstall ? '已解锁' : '已锁定' }}</text>
-                </div>
-                <div class="upd-row upd-row-line" @click="openGitHub">
+                <div class="upd-row" @click="openGitHub">
                     <div class="upd-row-main">
                         <text class="upd-row-title">GitHub 页面</text>
                         <text class="upd-row-desc">查看全部版本与安装包</text>

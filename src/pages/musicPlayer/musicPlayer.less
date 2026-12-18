@@ -1,0 +1,218 @@
+// 独立音乐播放器：Loli 风格暗色卡片 + 可拖动进度条。
+@import url('../../styles/section.less');
+
+.mp {
+    background-color: #07060f;
+    padding: 0;
+    display: flex;
+    flex-direction: row;
+    overflow: hidden;
+}
+
+.mp-bg {
+    position: absolute;
+    left: 0;
+    top: 0;
+    opacity: 0.22;
+}
+
+.mp-bg-mask {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    background-color: rgba(7, 6, 15, 0.78);
+}
+
+.mp-left {
+    width: 142px;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 2;
+}
+
+.mp-cover-wrap {
+    width: 112px;
+    height: 112px;
+    border-radius: 16px;
+    background-color: #171a2b;
+    overflow: hidden;
+    border-width: 1px;
+    border-color: #2c3150;
+}
+
+.mp-cover {
+    width: 112px;
+    height: 112px;
+}
+
+.mp-cover-empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.mp-cover-note {
+    font-size: 42px;
+    color: #4b5480;
+}
+
+.mp-source {
+    margin-top: 6px;
+    font-size: 8px;
+    color: #7b8098;
+    letter-spacing: 1px;
+}
+
+.mp-right {
+    flex: 1;
+    height: 100%;
+    padding: 8px 14px 8px 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    z-index: 2;
+}
+
+.mp-head {
+    height: 20px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+}
+
+.mp-back {
+    height: 18px;
+    margin-right: 8px;
+    padding: 0 8px;
+    line-height: 18px;
+    font-size: 9px;
+    color: #aab3e0;
+    background-color: #171a2b;
+    border-radius: 9px;
+}
+
+.mp-now {
+    font-size: 10px;
+    color: #8f96b8;
+    letter-spacing: 1px;
+}
+
+.mp-album {
+    flex: 1;
+    text-align: right;
+    font-size: 9px;
+    color: #5f6480;
+}
+
+.mp-title {
+    margin-top: 2px;
+    font-size: 20px;
+    font-weight: bold;
+    color: #ffffff;
+}
+
+.mp-artist {
+    margin-top: 1px;
+    font-size: 11px;
+    color: #a9afd0;
+}
+
+.mp-track-hit {
+    height: 24px;
+    margin-top: 4px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+
+.mp-track {
+    position: relative;
+    height: 6px;
+    background-color: rgba(255, 255, 255, 0.14);
+    border-radius: 3px;
+}
+
+.mp-track-fill {
+    height: 6px;
+    background-color: #57d695;
+    border-radius: 3px;
+}
+
+.mp-track-thumb {
+    position: absolute;
+    top: -2px;
+    width: 10px;
+    height: 10px;
+    margin-left: -5px;
+    border-radius: 5px;
+    background-color: #ffffff;
+}
+
+.mp-time-row {
+    height: 14px;
+    margin-top: -2px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.mp-time {
+    font-size: 9px;
+    color: #8f96b8;
+}
+
+.mp-controls {
+    height: 34px;
+    margin-top: 4px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+}
+
+.mp-side-btn {
+    width: 48px;
+    height: 26px;
+    margin-right: 8px;
+    line-height: 26px;
+    text-align: center;
+    font-size: 10px;
+    color: #cfd5ff;
+    background-color: #1b1f30;
+    border-radius: 10px;
+}
+
+.mp-play-btn {
+    width: 64px;
+    height: 32px;
+    margin-right: 8px;
+    line-height: 32px;
+    text-align: center;
+    font-size: 13px;
+    font-weight: bold;
+    color: #04120a;
+    background-color: #57d695;
+    border-radius: 16px;
+}
+
+.mp-play-btn-on {
+    color: #ffffff;
+    background-color: #5b6cff;
+}
+
+.mp-error {
+    flex: 1;
+    font-size: 9px;
+    color: #ff8f8f;
+}
+
+.mp-status {
+    flex: 1;
+    font-size: 9px;
+    color: #57d695;
+}

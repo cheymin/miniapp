@@ -3,7 +3,7 @@
 
 import { defineComponent } from 'vue';
 import { openSystemInput } from '../../utils/systemInput';
-import { exec, readText, shellQuote } from '../../utils/nativeShell';
+import { exec, readText, shellQuote, statPath } from '../../utils/nativeShell';
 import { withTimeout } from '../../utils/async';
 import { normalizeImageUrl } from '../../utils/imageUtils';
 
@@ -24,7 +24,14 @@ interface BrowserBlock {
 
 interface BrowserImage {
     url: string;
+    src: string;
     alt: string;
+}
+
+interface BrowserVideo {
+    url: string;
+    title: string;
+    host: string;
 }
 
 const UA = 'Mozilla/5.0 (Linux; armv7l) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36';
@@ -59,6 +66,80 @@ function decodeEntities(value: string): string {
 function hostOf(url: string): string {
     const match = /^https?:\/\/([^\/?#]+)/i.exec(String(url || ''));
     return match ? match[1] : '';
+}
+
+function parseTagAttrs(tag: string): Record<string, string> {
+    const attrs: Record<string, string> = Object.create(null);
+    const attrRe = /([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g;
+    let match: RegExpExecArray | null = attrRe.exec(tag);
+    while (match) {
+        attrs[match[1].toLowerCase()] = match[2] !== undefined
+            ? match[2]
+            : (match[3] !== undefined ? match[3] : (match[4] || ''));
+        match = attrRe.exec(tag);
+    }
+    return attrs;
+}
+
+function detectImageExt(url: string): string {
+    const match = /\.(jpg|jpeg|png|webp|gif|bmp)(?:[?#]|$)/i.exec(String(url || ''));
+    if (!match) { return 'jpg'; }
+    const ext = match[1].toLowerCase();
+    return ext === 'jpeg' ? 'jpg' : ext;
+}
+
+const VIDEO_URL_RE = /\.(mp4|m3u8|webm|flv|mkv|mov|avi|m4v)(?:[?#]|$)/i;
+
+function extractVideos(html: string, baseUrl: string): BrowserVideo[] {
+    const videos: BrowserVideo[] = [];
+    const seen: Record<string, boolean> = Object.create(null);
+    const add = (raw: string, title?: string) => {
+        const url = resolveUrl(baseUrl, raw || '');
+        if (!url || !/^https?:\/\//i.test(url) || seen[url]) { return; }
+        seen[url] = true;
+        let name = decodeEntities(String(title || '').replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
+        if (!name) {
+            const match = /\/([^\/?#]+)(?:[?#]|$)/.exec(url);
+            try {
+                name = match ? decodeURIComponent(match[1]) : '视频';
+            } catch {
+                name = match ? match[1] : '视频';
+            }
+        }
+        videos.push({ url, title: name.slice(0, 60), host: hostOf(url) });
+    };
+
+    const tagRe = /<(video|source)\b[^>]*>/gi;
+    let match: RegExpExecArray | null = tagRe.exec(html);
+    while (match && videos.length < 12) {
+        const tagName = match[1].toLowerCase();
+        const attrs = parseTagAttrs(match[0]);
+        const raw = attrs['src'] || attrs['data-src'] || '';
+        const type = attrs['type'] || '';
+        if (raw && (tagName === 'video' || /video\//i.test(type) || VIDEO_URL_RE.test(raw))) {
+            add(raw, attrs['title'] || '');
+        }
+        match = tagRe.exec(html);
+    }
+
+    const anchorRe = /<a\b[^>]*href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))[^>]*>([\s\S]*?)<\/a>/gi;
+    match = anchorRe.exec(html);
+    while (match && videos.length < 12) {
+        const href = match[1] !== undefined ? match[1] : (match[2] !== undefined ? match[2] : match[3]);
+        if (href && (VIDEO_URL_RE.test(href) || /bilibili\.com\/video\/|b23\.tv\//i.test(href))) {
+            const text = decodeEntities(String(match[4] || '').replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
+            add(href, text);
+        }
+        match = anchorRe.exec(html);
+    }
+
+    const rawUrlRe = /https?:\/\/[^\s"'<>\\]+?\.(?:mp4|m3u8|webm|flv|mkv|mov|avi|m4v)(?:\?[^\s"'<>\\]*)?/gi;
+    match = rawUrlRe.exec(html);
+    while (match && videos.length < 12) {
+        add(match[0], '');
+        match = rawUrlRe.exec(html);
+    }
+    return videos.slice(0, 12);
 }
 
 function normalizeInput(raw: string): string {
@@ -206,11 +287,11 @@ function extractImages(html: string, baseUrl: string): BrowserImage[] {
             attrs[am[1].toLowerCase()] = am[2] !== undefined ? am[2] : (am[3] !== undefined ? am[3] : (am[4] || ''));
             am = attrRe.exec(tag);
         }
-        const rawSrc = attrs['data-src'] || attrs['data-original'] || attrs['src'] || '';
+        const rawSrc = attrs['data-src'] || attrs['data-original'] || attrs['data-lazy-src'] || attrs['src'] || (attrs['srcset'] || '').split(',')[0].trim().split(' ')[0] || '';
         const url = resolveUrl(baseUrl, rawSrc);
         if (url && /^https?:\/\//i.test(url) && !seen[url] && !/\.svg(?:[?#]|$)/i.test(url)) {
             seen[url] = true;
-            images.push({ url, alt: decodeEntities(attrs['alt'] || '').slice(0, 40) });
+            images.push({ url, src: '', alt: decodeEntities(attrs['alt'] || '').slice(0, 40) });
         }
         match = re.exec(html);
     }
@@ -250,6 +331,9 @@ const browser = defineComponent({
             description: '',
             blocks: [] as BrowserBlock[],
             images: [] as BrowserImage[],
+            videos: [] as BrowserVideo[],
+            imageDir: '',
+            imageStamp: 0,
             pageImage: '',
             links: [] as BrowserLink[],
             isStart: true,
@@ -292,6 +376,7 @@ const browser = defineComponent({
 
     unmounted() {
         this.stopProgress();
+        this.cleanupImages();
     },
 
     methods: {
@@ -343,6 +428,8 @@ const browser = defineComponent({
             this.description = '';
             this.blocks = [];
             this.images = [];
+            this.videos = [];
+            this.cleanupImages();
             this.pageImage = '';
             this.links = [];
             this.isStart = true;
@@ -378,13 +465,16 @@ const browser = defineComponent({
             this.description = '';
             this.blocks = [];
             this.images = [];
+            this.videos = [];
+            this.cleanupImages();
+            const stamp = Date.now();
+            this.imageStamp = stamp;
             this.pageImage = '';
             this.links = [];
             this.statusText = '正在加载…';
             this.startProgress();
             this.$forceUpdate();
 
-            const stamp = Date.now();
             const bodyPath = `/tmp/cheymin-browser-${stamp}.html`;
             const headerPath = `/tmp/cheymin-browser-${stamp}.hdr`;
             try {
@@ -430,15 +520,19 @@ const browser = defineComponent({
                     this.title = extractTitle(html, effectiveUrl);
                     this.description = extractDescription(html);
                     this.blocks = extractBlocks(html);
-                    this.images = extractImages(html, effectiveUrl).map((img) => ({
-                        url: normalizeImageUrl(img.url, true),
+                    const rawImages = extractImages(html, effectiveUrl);
+                    this.images = rawImages.map((img) => ({
+                        url: img.url,
+                        src: '',
                         alt: img.alt,
                     }));
+                    this.videos = extractVideos(html, effectiveUrl);
                     this.links = extractLinks(html, effectiveUrl);
-                    if (!this.blocks.length && !this.images.length) {
+                    if (!this.blocks.length && !this.images.length && !this.videos.length) {
                         this.blocks = [{ type: 'p', text: '页面内容可能由 JavaScript 动态生成，当前阅读模式没有解析到正文。' }];
                     }
-                    this.statusText = `加载完成 · ${this.blocks.length} 段 · ${this.images.length} 图 · ${this.links.length} 链接`;
+                    this.statusText = `加载完成 · ${this.blocks.length} 段 · ${this.images.length} 图 · ${this.videos.length} 视频 · ${this.links.length} 链接`;
+                    this.cacheImages(effectiveUrl, stamp);
                 } else if (
                     contentType.indexOf('text/') >= 0 ||
                     contentType.indexOf('json') >= 0 ||
@@ -463,6 +557,8 @@ const browser = defineComponent({
                 this.title = '加载失败';
                 this.blocks = [];
                 this.images = [];
+                this.videos = [];
+                this.cleanupImages();
                 this.links = [];
                 this.statusText = this.error;
             } finally {
@@ -509,6 +605,55 @@ const browser = defineComponent({
                     if (!value.trim()) { return '请输入网址或关键词'; }
                 }
             );
+        },
+
+        cleanupImages() {
+            const dir = this.imageDir;
+            this.imageDir = '';
+            if (dir) {
+                exec(`rm -rf ${shellQuote(dir)} 2>/dev/null; true`).catch(() => undefined);
+            }
+        },
+
+        async cacheImages(pageUrl: string, stamp: number) {
+            const list = this.images;
+            if (!list.length) { return; }
+            const dir = `/tmp/cheymin-browser-img-${stamp}`;
+            this.imageDir = dir;
+            await exec(`mkdir -p ${shellQuote(dir)}`).catch(() => undefined);
+            await Promise.all(list.map(async (img, index) => {
+                if (stamp !== this.imageStamp) { return; }
+                const local = `${dir}/${index}.${detectImageExt(img.url)}`;
+                try {
+                    await withTimeout(
+                        exec(
+                            `curl -s -k -L --connect-timeout 6 --max-time 12 ` +
+                            `-A ${shellQuote(UA)} -e ${shellQuote(pageUrl)} ` +
+                            `-o ${shellQuote(local)} ${shellQuote(img.url)}`
+                        ),
+                        14000,
+                        ''
+                    );
+                    const info = await statPath(local);
+                    if (stamp !== this.imageStamp) { return; }
+                    if (info && !info.dir && info.size > 0) {
+                        img.src = normalizeImageUrl(local);
+                    } else {
+                        img.src = normalizeImageUrl(img.url, true);
+                    }
+                } catch {
+                    if (stamp === this.imageStamp) {
+                        img.src = normalizeImageUrl(img.url, true);
+                    }
+                }
+                this.$forceUpdate();
+            }));
+        },
+
+        playVideo(index: number) {
+            const video = this.videos[index];
+            if (!video) { return; }
+            $falcon.navTo('videoPlayer', { path: video.url });
         },
 
         openLink(index: number) {

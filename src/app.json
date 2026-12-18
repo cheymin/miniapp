@@ -14,6 +14,7 @@
     "videoPlayer": "pages/videoPlayer/videoPlayer.vue",
     "music": "pages/music/music.vue",
     "musicDetail": "pages/musicDetail/musicDetail.vue",
+    "musicPlayer": "pages/musicPlayer/musicPlayer.vue",
     "about": "pages/about/about.vue",
     "editor": "pages/editor/editor.vue",
     "keyboard": "pages/keyboard/keyboard.vue",

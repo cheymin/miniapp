@@ -40,6 +40,7 @@ const index = defineComponent({
             locked: false,
             passwordHash: '',
             version: APP_VERSION,
+            lockIcon: lockIcon,
             clockTime: '00:00',
             clockDate: '',
             clockTimer: null as number | null,

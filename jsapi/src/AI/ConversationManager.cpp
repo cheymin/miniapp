@@ -65,6 +65,33 @@ std::string asString(const std::unordered_map<std::string, std::string> &row, co
     return it == row.end() ? fallback : it->second;
 }
 
+std::string jsonString(const nlohmann::json &obj, const char *key, const std::string &fallback = "")
+{
+    if (!obj.is_object() || !obj.contains(key)) return fallback;
+    const auto &value = obj[key];
+    if (value.is_string()) return value.get<std::string>();
+    return fallback;
+}
+
+long long jsonInt64(const nlohmann::json &obj, const char *key, long long fallback = 0)
+{
+    if (!obj.is_object() || !obj.contains(key)) return fallback;
+    const auto &value = obj[key];
+    if (value.is_number_integer()) return value.get<long long>();
+    if (value.is_number_unsigned()) return static_cast<long long>(value.get<unsigned long long>());
+    if (value.is_number_float()) return static_cast<long long>(value.get<double>());
+    if (value.is_string())
+    {
+        try { return std::stoll(value.get<std::string>()); } catch (...) { return fallback; }
+    }
+    return fallback;
+}
+
+int jsonInt(const nlohmann::json &obj, const char *key, int fallback = 0)
+{
+    return static_cast<int>(jsonInt64(obj, key, fallback));
+}
+
 bool isLegacyDbFile(const std::string &path)
 {
     if (path.empty()) return false;
@@ -217,16 +244,27 @@ nlohmann::json ConversationManager::migrateLegacy()
 
     ensureChatDir();
     // 清理尚未产生消息的空对话（例如初始化时自动创建的默认对话）
-    for (const auto &entry : fs::directory_iterator(chatDir, ec))
+    // 先收集再删除，避免遍历目录时修改目录导致崩溃
+    std::vector<std::string> emptyFiles;
+    try
     {
-        if (ec)
-            break;
-        if (!entry.is_regular_file() || entry.path().extension() != ".json")
-            continue;
-        bool valid = false;
-        nlohmann::json data = readJsonFile(entry.path().string(), &valid);
-        if (valid && data.is_object() && data.contains("nodes") && data["nodes"].is_array() && data["nodes"].empty())
-            fs::remove(entry.path(), ec);
+        for (const auto &entry : fs::directory_iterator(chatDir, ec))
+        {
+            if (ec)
+                break;
+            std::error_code entryEc;
+            if (!entry.is_regular_file(entryEc) || entry.path().extension() != ".json")
+                continue;
+            bool valid = false;
+            nlohmann::json data = readJsonFile(entry.path().string(), &valid);
+            if (valid && data.is_object() && data.contains("nodes") && data["nodes"].is_array() && data["nodes"].empty())
+                emptyFiles.push_back(entry.path().string());
+        }
+        for (const auto &path : emptyFiles)
+            fs::remove(path, ec);
+    }
+    catch (...)
+    {
     }
     DATABASE database(dbPath);
 
@@ -344,21 +382,37 @@ std::vector<ConversationInfo> ConversationManager::getConversationList()
     ensureChatDir();
     std::vector<ConversationInfo> conversations;
     std::error_code ec;
-    for (const auto &entry : fs::directory_iterator(chatDir, ec))
+    try
     {
-        if (ec)
-            break;
-        if (!entry.is_regular_file() || entry.path().extension() != ".json")
-            continue;
-        bool ok = false;
-        nlohmann::json data = readJsonFile(entry.path().string(), &ok);
-        if (!ok || !data.is_object())
-            continue;
-        std::string id = data.value("id", entry.path().stem().string());
-        std::string title = data.value("title", "未命名对话");
-        long long createdAt = data.value("createdAt", 0LL);
-        long long updatedAt = data.value("updatedAt", createdAt);
-        conversations.emplace_back(id, title, createdAt, updatedAt);
+        for (const auto &entry : fs::directory_iterator(chatDir, ec))
+        {
+            if (ec)
+                break;
+            std::error_code entryEc;
+            if (!entry.is_regular_file(entryEc) || entry.path().extension() != ".json")
+                continue;
+            try
+            {
+                bool ok = false;
+                nlohmann::json data = readJsonFile(entry.path().string(), &ok);
+                if (!ok || !data.is_object())
+                    continue;
+                std::string fallbackId = entry.path().stem().string();
+                std::string id = jsonString(data, "id", fallbackId);
+                if (id.empty()) id = fallbackId;
+                std::string title = jsonString(data, "title", "未命名对话");
+                long long createdAt = jsonInt64(data, "createdAt", 0);
+                long long updatedAt = jsonInt64(data, "updatedAt", createdAt);
+                conversations.emplace_back(id, title, createdAt, updatedAt);
+            }
+            catch (...)
+            {
+                continue;
+            }
+        }
+    }
+    catch (...)
+    {
     }
     std::sort(conversations.begin(), conversations.end(),
               [](const ConversationInfo &a, const ConversationInfo &b)
@@ -444,66 +498,80 @@ void ConversationManager::loadConversation(const std::string &conversationId,
     rootNodeId.clear();
     leafNodeId.clear();
 
-    bool ok = false;
-    nlohmann::json data = readJsonFile(conversationPath(conversationId), &ok);
-    if (!ok || !data.is_object())
-        return;
-    if (!data.contains("nodes") || !data["nodes"].is_array())
-        return;
-
-    for (const auto &item : data["nodes"])
+    try
     {
-        if (!item.is_object())
-            continue;
-        std::string nodeId = item.value("id", "");
-        if (nodeId.empty())
-            continue;
-        std::string parentId = item.value("parentId", "");
-        int role = item.value("role", 0);
-        std::string content = item.value("content", "");
-        int stopReason = item.value("stopReason", 6);
-        long long timestamp = item.value("timestamp", nowMillis());
+        bool ok = false;
+        nlohmann::json data = readJsonFile(conversationPath(conversationId), &ok);
+        if (!ok || !data.is_object())
+            return;
+        if (!data.contains("nodes") || !data["nodes"].is_array())
+            return;
 
-        auto node = std::make_unique<ConversationNode>(
-            nodeId, static_cast<ConversationNode::ROLE>(role), content, parentId,
-            static_cast<ConversationNode::STOP_REASON>(stopReason));
-        node->timestamp = timestamp;
-        if (item.contains("childIds") && item["childIds"].is_array())
+        for (const auto &item : data["nodes"])
         {
-            for (const auto &child : item["childIds"])
+            if (!item.is_object())
+                continue;
+            std::string nodeId = jsonString(item, "id", "");
+            if (nodeId.empty())
+                continue;
+            std::string parentId = jsonString(item, "parentId", "");
+            int role = jsonInt(item, "role", 0);
+            std::string content = jsonString(item, "content", "");
+            int stopReason = jsonInt(item, "stopReason", 6);
+            long long timestamp = jsonInt64(item, "timestamp", nowMillis());
+
+            auto node = std::make_unique<ConversationNode>(
+                nodeId, static_cast<ConversationNode::ROLE>(role), content, parentId,
+                static_cast<ConversationNode::STOP_REASON>(stopReason));
+            node->timestamp = timestamp;
+            if (item.contains("childIds") && item["childIds"].is_array())
             {
-                if (child.is_string())
-                    node->childIds.push_back(child.get<std::string>());
+                for (const auto &child : item["childIds"])
+                {
+                    if (child.is_string())
+                        node->childIds.push_back(child.get<std::string>());
+                }
             }
+            nodeMap[nodeId] = std::move(node);
+            if (parentId.empty())
+                rootNodeId = nodeId;
         }
-        nodeMap[nodeId] = std::move(node);
-        if (parentId.empty())
-            rootNodeId = nodeId;
-    }
 
-    // 兼容没有保存 childIds 的旧 JSON：根据 parentId 重建
-    for (const auto &pair : nodeMap)
-    {
-        const auto &node = pair.second;
-        if (!node || node->parentId.empty())
-            continue;
-        auto parentIt = nodeMap.find(node->parentId);
-        if (parentIt == nodeMap.end() || !parentIt->second)
-            continue;
-        auto &children = parentIt->second->childIds;
-        if (std::find(children.begin(), children.end(), node->id) == children.end())
-            children.push_back(node->id);
-    }
+        // 兼容没有保存 childIds 的旧 JSON：根据 parentId 重建
+        for (const auto &pair : nodeMap)
+        {
+            const auto &node = pair.second;
+            if (!node || node->parentId.empty())
+                continue;
+            auto parentIt = nodeMap.find(node->parentId);
+            if (parentIt == nodeMap.end() || !parentIt->second)
+                continue;
+            auto &children = parentIt->second->childIds;
+            if (std::find(children.begin(), children.end(), node->id) == children.end())
+                children.push_back(node->id);
+        }
 
-    if (rootNodeId.empty() && !nodeMap.empty())
-        rootNodeId = nodeMap.begin()->first;
-    leafNodeId = rootNodeId;
-    while (!leafNodeId.empty() && nodeMap.count(leafNodeId))
+        if (rootNodeId.empty() && !nodeMap.empty())
+            rootNodeId = nodeMap.begin()->first;
+        leafNodeId = rootNodeId;
+        std::vector<std::string> visited;
+        size_t guard = 0;
+        while (!leafNodeId.empty() && nodeMap.count(leafNodeId) && guard++ < nodeMap.size() + 2)
+        {
+            if (std::find(visited.begin(), visited.end(), leafNodeId) != visited.end())
+                break;
+            visited.push_back(leafNodeId);
+            const auto &children = nodeMap[leafNodeId]->childIds;
+            if (children.empty())
+                break;
+            leafNodeId = children.back();
+        }
+    }
+    catch (...)
     {
-        const auto &children = nodeMap[leafNodeId]->childIds;
-        if (children.empty())
-            break;
-        leafNodeId = children.back();
+        nodeMap.clear();
+        rootNodeId.clear();
+        leafNodeId.clear();
     }
 }
 

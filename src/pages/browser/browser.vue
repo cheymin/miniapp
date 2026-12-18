@@ -60,8 +60,25 @@
 
                     <div v-if="images.length" class="images-grid">
                         <div v-for="(img, index) in images" :key="index + ':' + img.url" class="image-cell">
-                            <image class="thumb" :src="img.url" resize="cover" />
+                            <image v-if="img.src" class="thumb" :src="img.src" resize="cover" />
+                            <div v-else class="thumb-placeholder"><text class="thumb-placeholder-txt">图片加载中…</text></div>
                             <text v-if="img.alt" class="thumb-alt" lines="1">{{ img.alt }}</text>
+                        </div>
+                    </div>
+
+                    <div v-if="videos.length" class="videos-section">
+                        <div class="videos-head">
+                            <text class="videos-title">页面视频</text>
+                            <text class="videos-count">{{ videos.length }} 个</text>
+                        </div>
+                        <div v-for="(video, index) in videos" :key="index + ':' + video.url" class="video-row"
+                            @click="playVideo(index)">
+                            <div class="video-icon"><text class="video-icon-txt">▶</text></div>
+                            <div class="video-main">
+                                <text class="video-title" lines="1">{{ video.title }}</text>
+                                <text class="video-host" lines="1">{{ video.host }}</text>
+                            </div>
+                            <text class="video-play-btn">播放</text>
                         </div>
                     </div>
 
@@ -69,7 +86,7 @@
                         <text v-for="(block, index) in blocks" :key="index" :class="blockClass(block)">{{ block.text }}</text>
                     </div>
 
-                    <text v-if="!blocks.length && !images.length && !pageImage && !loading && !error" class="page-empty">页面没有可显示的内容</text>
+                    <text v-if="!blocks.length && !images.length && !videos.length && !pageImage && !loading && !error" class="page-empty">页面没有可显示的内容</text>
 
                     <div v-if="links.length" class="links-section">
                         <div class="links-head">

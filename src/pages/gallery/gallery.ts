@@ -226,7 +226,7 @@ const gallery = defineComponent({
             if (this.pickFor === 'desktopBackground') {
                 try {
                     await saveSettings({ desktopBackground: item.path });
-                    showSuccess('已设为桌面背景');
+                    // 成功提示交给设置页 onShow 显示，避免页面销毁时提示组件竞态
                     this.$page.finish();
                 } catch (e) {
                     showError(String(e || '设置背景失败'));

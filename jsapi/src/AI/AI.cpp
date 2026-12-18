@@ -28,25 +28,67 @@ AI::AI()
     std::lock_guard<std::mutex> settingsLock(settingsMutex);
     std::lock_guard<std::mutex> conversationLock(conversationMutex);
 
-    conversationManager.loadApiSettings(apiKey, baseUrl, model, maxTokens, temperature, topP, systemPrompt);
+    try
+    {
+        conversationManager.loadApiSettings(apiKey, baseUrl, model, maxTokens, temperature, topP, systemPrompt);
+    }
+    catch (...)
+    {
+    }
 
-    auto conversationsResponse = conversationManager.getConversationList();
+    std::vector<ConversationInfo> conversationsResponse;
+    try
+    {
+        conversationsResponse = conversationManager.getConversationList();
+    }
+    catch (...)
+    {
+        conversationsResponse.clear();
+    }
+
     if (conversationsResponse.empty())
     {
-        conversationManager.createConversation("默认对话", conversationId);
+        try
+        {
+            conversationManager.createConversation("默认对话", conversationId);
+        }
+        catch (...)
+        {
+            conversationId = strUtils::randomId();
+        }
 
         std::unique_lock<std::shared_mutex> stateLock(stateMutex);
         currentNodeId = rootNodeId = strUtils::randomId();
         nodeMap[currentNodeId] = std::make_unique<ConversationNode>(
             currentNodeId, ConversationNode::ROLE_SYSTEM, systemPrompt, "");
         stateLock.unlock();
-        saveConversation();
+        try
+        {
+            saveConversation();
+        }
+        catch (...)
+        {
+        }
     }
     else
     {
         conversationId = conversationsResponse[0].id;
-        std::unique_lock<std::shared_mutex> stateLock(stateMutex);
-        conversationManager.loadConversation(conversationId, nodeMap, rootNodeId, currentNodeId);
+        try
+        {
+            std::unique_lock<std::shared_mutex> stateLock(stateMutex);
+            conversationManager.loadConversation(conversationId, nodeMap, rootNodeId, currentNodeId);
+        }
+        catch (...)
+        {
+            nodeMap.clear();
+        }
+        if (nodeMap.empty())
+        {
+            std::unique_lock<std::shared_mutex> stateLock(stateMutex);
+            currentNodeId = rootNodeId = strUtils::randomId();
+            nodeMap[currentNodeId] = std::make_unique<ConversationNode>(
+                currentNodeId, ConversationNode::ROLE_SYSTEM, systemPrompt, "");
+        }
     }
 }
 

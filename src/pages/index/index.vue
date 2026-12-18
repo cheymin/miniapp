@@ -6,11 +6,22 @@
                 <text class="hint">正在启动...</text>
             </div>
 
-            <div v-else-if="locked" class="center-box">
+            <div v-else-if="locked" class="lock-screen">
+                <image class="lock-bg" :src="bgUrl" :style="{ width: screenWidth + 'px', height: screenHeight + 'px' }" resize="cover" />
+                <div class="lock-mask"></div>
+                <div class="lock-left">
+                    <text class="lock-time-big">{{ clockTime }}</text>
+                    <text class="lock-date-big">{{ clockDate }}</text>
+                    <text class="lock-brand">PENTOOL · 安全锁定</text>
+                </div>
                 <div class="lock-card">
-                    <text class="lock-time">{{ clockTime }}</text>
-                    <text class="lock-hint">应用已锁定</text>
-                    <text class="unlock-btn" @click="unlock">输入密码解锁</text>
+                    <div class="lock-icon-wrap">
+                        <image class="lock-icon" :src="lockIcon" />
+                    </div>
+                    <text class="lock-title">应用已锁定</text>
+                    <text class="lock-sub">验证密码后进入桌面</text>
+                    <text class="lock-unlock-btn" @click="unlock">输入密码解锁</text>
+                    <text class="lock-version">v{{ version }}</text>
                 </div>
             </div>
 

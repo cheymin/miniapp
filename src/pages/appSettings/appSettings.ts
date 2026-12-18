@@ -60,6 +60,7 @@ const appSettings = defineComponent({
             musicDownloadDir: DEFAULT_SETTINGS.musicDownloadDir,
             musicSource: DEFAULT_SETTINGS.musicSource as 'netease' | 'gqh',
             desktopBackground: '',
+            lastBackground: null as string | null,
             infoLoading: false,
             device: { ...EMPTY_DEVICE_STATUS } as DeviceStatus,
             navItems: [
@@ -181,6 +182,10 @@ const appSettings = defineComponent({
             this.musicDownloadDir = settings.musicDownloadDir;
             this.musicSource = settings.musicSource;
             this.desktopBackground = settings.desktopBackground;
+            if (this.lastBackground !== null && this.lastBackground !== this.desktopBackground) {
+                showSuccess('已设为桌面背景');
+            }
+            this.lastBackground = this.desktopBackground;
             this.$forceUpdate();
         },
 
