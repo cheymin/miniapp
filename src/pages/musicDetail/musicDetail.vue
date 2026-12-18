@@ -18,6 +18,12 @@
                     <text class="md-meta" lines="1">{{ artist || '未知歌手' }}</text>
                     <text class="md-meta" lines="1">{{ album || '未知专辑' }}</text>
                     <text class="md-status" lines="1">{{ status || '仅提供下载，不提供播放' }}</text>
+                    <div v-if="downloading || downloadProgress > 0" class="md-progress">
+                        <div class="md-progress-track">
+                            <div class="md-progress-fill" :style="{ width: progressWidth }"></div>
+                        </div>
+                        <text class="md-progress-text" lines="1">{{ progressText }}</text>
+                    </div>
                     <div class="md-actions">
                         <text :class="'md-download' + (downloading ? ' md-download-busy' : '')"
                             @click="download">{{ downloading ? '下载中…' : '下载' }}</text>

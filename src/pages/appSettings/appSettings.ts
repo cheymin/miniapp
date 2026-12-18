@@ -1,4 +1,4 @@
-// 设置页：参考 LoliAPP 的搜索框 + 分组卡片布局，补充设备状态与桌面背景设置。
+// 设置页：移植 LoliAPP settings.vue 的侧栏导航 + 搜索 + 主面板卡片样式。
 
 import { defineComponent } from 'vue';
 import { showError, showSuccess } from '../../components/ToastMessage';
@@ -8,6 +8,16 @@ import { exec } from '../../utils/nativeShell';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from '../../utils/settingsStore';
 import { APP_VERSION } from '../../utils/appInfo';
 import { EMPTY_DEVICE_STATUS, DeviceStatus, formatMb, loadDeviceStatus } from '../../utils/deviceInfo';
+import aiIcon from '../../../images/home/ai.png';
+import appsIcon from '../../../images/home/apps.png';
+import galleryIcon from '../../../images/home/gallery.png';
+import keyboardIcon from '../../../images/home/keyboard.png';
+import lockIcon from '../../../images/home/lock.png';
+import musicIcon from '../../../images/home/music.png';
+import storageIcon from '../../../images/home/storage.png';
+import transferIcon from '../../../images/home/transfer.png';
+import updateIcon from '../../../images/home/update.png';
+import aboutIcon from '../../../images/home/about.png';
 
 export type appSettingsOptions = {};
 
@@ -22,6 +32,7 @@ const appSettings = defineComponent({
             hasPassword: false,
             version: APP_VERSION,
             searchKeyword: '',
+            activeSection: 'info',
             galleryDir: DEFAULT_SETTINGS.galleryDir,
             viewerBarHideMs: DEFAULT_SETTINGS.viewerBarHideMs,
             viewerSwipe: DEFAULT_SETTINGS.viewerSwipe,
@@ -29,9 +40,23 @@ const appSettings = defineComponent({
             transferRoot: DEFAULT_SETTINGS.transferRoot,
             keyboardMode: DEFAULT_SETTINGS.keyboardMode as 'system' | 'builtin',
             musicDownloadDir: DEFAULT_SETTINGS.musicDownloadDir,
+            musicSource: DEFAULT_SETTINGS.musicSource as 'netease' | 'gqh',
             desktopBackground: '',
             infoLoading: false,
             device: { ...EMPTY_DEVICE_STATUS } as DeviceStatus,
+            navItems: [
+                { id: 'info', title: '设备信息', subtitle: '系统运行状态', icon: appsIcon, keywords: '设备 型号 电量 存储 内存 ip 系统 设备id 状态 信息 刷新' },
+                { id: 'appearance', title: '外观', subtitle: '桌面背景与个性化', icon: galleryIcon, keywords: '外观 桌面 背景 图片 个性化 壁纸' },
+                { id: 'security', title: '应用锁', subtitle: '启动密码与安全', icon: lockIcon, keywords: '安全 应用锁 密码 锁定 解锁' },
+                { id: 'ai', title: 'AI 助手', subtitle: '模型与接口', icon: aiIcon, keywords: 'ai 助手 模型 接口 api key 密钥 地址 基础url' },
+                { id: 'gallery', title: '图库与图片', subtitle: '目录与查看器', icon: galleryIcon, keywords: '图库 图片 默认目录 查看器 工具条 自动隐藏 滑动 切换' },
+                { id: 'music', title: '音乐', subtitle: '下载目录与音源', icon: musicIcon, keywords: '音乐 下载 目录 音源 网易云 歌曲海' },
+                { id: 'transfer', title: '文件快传', subtitle: '局域网共享与网页', icon: transferIcon, keywords: '快传 局域网 共享 目录 端口 网页 上传 下载' },
+                { id: 'input', title: '输入', subtitle: '键盘与输入法', icon: keyboardIcon, keywords: '输入 键盘 系统 自带 拼音 中文 英文' },
+                { id: 'storage', title: '存储', subtitle: '缓存与清理', icon: storageIcon, keywords: '存储 清理 缓存 空间 删除' },
+                { id: 'update', title: '软件更新', subtitle: '版本与安装包', icon: updateIcon, keywords: '更新 版本 软件 检查 安装包 github 升级' },
+                { id: 'about', title: '关于', subtitle: 'Pentool 与致谢', icon: aboutIcon, keywords: '关于 版本 致谢 开源 pentool 鸣谢' },
+            ],
         };
     },
 
@@ -55,22 +80,26 @@ const appSettings = defineComponent({
             return `${formatMb(this.device.memoryFreeMb)} / ${formatMb(this.device.memoryTotalMb)}`;
         },
 
-        hasSearchResult(): boolean {
+        filteredNavs(): any[] {
             const keyword = (this.searchKeyword || '').trim().toLowerCase();
-            if (!keyword) { return true; }
-            const groups = [
-                '状态与信息 设备信息 刷新',
-                '外观 个性化 桌面背景 图片',
-                '安全 应用锁 密码',
-                'AI 助手 模型 接口 api',
-                '图库 图片 默认目录 查看器 工具条 滑动',
-                '文件快传 局域网 共享目录 网页',
-                '音乐 下载目录 音源',
-                '输入 键盘 系统 自带',
-                '存储 清理 缓存',
-                '关于 版本 更新 软件 检查',
-            ];
-            return groups.some((item) => item.toLowerCase().indexOf(keyword) >= 0);
+            if (!keyword) { return this.navItems; }
+            return this.navItems.filter((item: any) => {
+                const haystack = `${item.title} ${item.subtitle} ${item.keywords}`.toLowerCase();
+                return haystack.indexOf(keyword) >= 0;
+            });
+        },
+
+        currentNav(): any {
+            const found = this.navItems.find((item: any) => item.id === this.activeSection);
+            return found || this.navItems[0];
+        },
+
+        keyboardLabel(): string {
+            return this.keyboardMode === 'builtin' ? '自带键盘' : '系统键盘';
+        },
+
+        musicSourceLabel(): string {
+            return this.musicSource === 'gqh' ? '歌曲海' : '网易云';
         },
     },
 
@@ -85,10 +114,16 @@ const appSettings = defineComponent({
             this.$page.finish();
         },
 
-        match(text: string): boolean {
+        matchRow(text: string): boolean {
             const keyword = (this.searchKeyword || '').trim().toLowerCase();
             if (!keyword) { return true; }
             return text.toLowerCase().indexOf(keyword) >= 0;
+        },
+
+        selectNav(id: string) {
+            this.activeSection = id;
+            this.searchKeyword = '';
+            this.$forceUpdate();
         },
 
         editSearch() {
@@ -96,6 +131,13 @@ const appSettings = defineComponent({
                 () => this.searchKeyword,
                 (value) => {
                     this.searchKeyword = value.trim();
+                    const keyword = this.searchKeyword.toLowerCase();
+                    if (keyword) {
+                        const list = this.filteredNavs;
+                        if (list.length && !list.some((item: any) => item.id === this.activeSection)) {
+                            this.activeSection = list[0].id;
+                        }
+                    }
                     this.$forceUpdate();
                 }
             );
@@ -115,6 +157,7 @@ const appSettings = defineComponent({
             this.transferRoot = settings.transferRoot;
             this.keyboardMode = settings.keyboardMode;
             this.musicDownloadDir = settings.musicDownloadDir;
+            this.musicSource = settings.musicSource;
             this.desktopBackground = settings.desktopBackground;
             this.$forceUpdate();
         },
@@ -187,6 +230,18 @@ const appSettings = defineComponent({
             }
         },
 
+        async toggleMusicSource() {
+            const next = this.musicSource === 'gqh' ? 'netease' : 'gqh';
+            try {
+                await saveSettings({ musicSource: next });
+                this.musicSource = next;
+                this.$forceUpdate();
+                showSuccess(`默认音源：${next === 'gqh' ? '歌曲海' : '网易云'}`);
+            } catch (e) {
+                showError(`保存失败: ${e}`);
+            }
+        },
+
         editMusicDownloadDir() {
             openSystemInput(
                 () => this.musicDownloadDir,
@@ -224,6 +279,29 @@ const appSettings = defineComponent({
                 },
                 (value) => {
                     if (!value.trim().startsWith('/')) { return '请输入绝对路径'; }
+                }
+            );
+        },
+
+        editTransferPort() {
+            openSystemInput(
+                () => String(this.transferPort),
+                async (value) => {
+                    const port = Number(value.trim());
+                    if (!Number.isFinite(port)) { return; }
+                    try {
+                        await saveSettings({ transferPort: port });
+                        this.transferPort = port;
+                        showSuccess('快传端口已保存');
+                    } catch (e) {
+                        showError(`保存失败: ${e}`);
+                    }
+                },
+                (value) => {
+                    const port = Number(value.trim());
+                    if (!Number.isFinite(port) || port < 1024 || port > 65535) {
+                        return '端口范围 1024-65535';
+                    }
                 }
             );
         },

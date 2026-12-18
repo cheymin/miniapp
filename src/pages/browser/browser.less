@@ -1,0 +1,211 @@
+// 浏览器页：Loli browser 风格工具栏 + 内容区 + 底部状态条。
+@import url('../../styles/section.less');
+
+.br {
+    background-color: #101214;
+    padding: 0;
+}
+
+.browser-shell {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    background-color: #101214;
+}
+
+.toolbar {
+    height: 30px;
+    padding: 0 5px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    background-color: #1f252b;
+}
+
+.nav-button {
+    min-width: 28px;
+    height: 24px;
+    margin-right: 3px;
+    line-height: 24px;
+    text-align: center;
+    font-size: 13px;
+    color: #e5e7eb;
+}
+
+.nav-button-disabled {
+    color: #4b5563;
+}
+
+.url-field {
+    flex: 1;
+    height: 22px;
+    margin-right: 3px;
+    padding: 0 8px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    background-color: #17202a;
+    border-radius: 6px;
+}
+
+.url-text {
+    flex: 1;
+    font-size: 10px;
+    color: #cbd5e1;
+}
+
+.progress-track {
+    height: 3px;
+    background-color: #17202a;
+}
+
+.progress-bar {
+    height: 3px;
+    background-color: #38bdf8;
+}
+
+.start-page {
+    flex: 1;
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+}
+
+.start-title {
+    font-size: 18px;
+    font-weight: bold;
+    color: #f3f4f6;
+}
+
+.start-sub {
+    margin-top: 2px;
+    font-size: 10px;
+    color: #94a3b8;
+}
+
+.quick-grid {
+    margin-top: 6px;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: space-between;
+}
+
+.quick-item {
+    width: 32%;
+    height: 28px;
+    margin-bottom: 4px;
+    padding: 0 7px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    background-color: #1c242c;
+    border-radius: 8px;
+}
+
+.quick-name {
+    font-size: 11px;
+    color: #f3f4f6;
+}
+
+.quick-host {
+    margin-top: 1px;
+    font-size: 8px;
+    color: #64748b;
+}
+
+.browser-content {
+    flex: 1;
+    padding: 7px 10px;
+}
+
+.page-title {
+    font-size: 14px;
+    font-weight: bold;
+    color: #f3f4f6;
+}
+
+.page-meta {
+    margin-top: 2px;
+    font-size: 8px;
+    color: #64748b;
+}
+
+.page-text {
+    margin-top: 6px;
+    font-size: 11px;
+    line-height: 17px;
+    color: #cbd5e1;
+}
+
+.page-empty {
+    margin-top: 12px;
+    font-size: 10px;
+    color: #64748b;
+}
+
+.links-section {
+    margin-top: 8px;
+    display: flex;
+    flex-direction: column;
+}
+
+.links-title {
+    margin-bottom: 4px;
+    font-size: 9px;
+    color: #64748b;
+}
+
+.link-row {
+    height: 30px;
+    margin-bottom: 3px;
+    padding: 0 7px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    background-color: #1c242c;
+    border-radius: 6px;
+}
+
+.link-main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+
+.link-text {
+    font-size: 10px;
+    color: #7dd3fc;
+}
+
+.link-host {
+    margin-top: 1px;
+    font-size: 8px;
+    color: #64748b;
+}
+
+.arrow {
+    margin-left: 5px;
+    font-size: 12px;
+    color: #64748b;
+}
+
+.status-strip {
+    height: 16px;
+    padding: 0 8px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    background-color: #0c0f12;
+}
+
+.status-text {
+    flex: 1;
+    font-size: 8px;
+    color: #64748b;
+}

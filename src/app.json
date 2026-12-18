@@ -18,6 +18,7 @@
     "editor": "pages/editor/editor.vue",
     "keyboard": "pages/keyboard/keyboard.vue",
     "transfer": "pages/transfer/transfer.vue",
+    "browser": "pages/browser/browser.vue",
     "update": "pages/update/update.vue"
   },
   "options": {

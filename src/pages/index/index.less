@@ -1,26 +1,25 @@
-// Loli 风桌面：第 0 页整屏时间，上滑跟手进入应用宫格。
+// LoliAPP desktop.vue 风格桌面：横向应用栏 + 消息区 + 时钟 + 第二屏媒体卡片。
 @import url('../../styles/section.less');
 
 .home {
-    background-color: #07060f;
+    background-color: #080213;
     padding: 0;
     overflow: hidden;
 }
 
-.desktop-bg {
+.desktop-image-bg {
     position: absolute;
     left: 0;
     top: 0;
-    opacity: 0.55;
 }
 
-.desktop-bg-overlay {
+.desktop-image-bg-overlay {
     position: absolute;
     left: 0;
     top: 0;
     width: 100%;
     height: 100%;
-    background-color: rgba(7, 6, 15, 0.38);
+    background-color: rgba(0, 0, 0, 0.35);
 }
 
 .pager {
@@ -32,30 +31,6 @@
     overflow: hidden;
 }
 
-/* 背景光斑：纯色叠层，低端 GPU 也能画 */
-.glow {
-    position: absolute;
-    border-radius: 200px;
-    opacity: 0.55;
-}
-
-.glow-a {
-    width: 260px;
-    height: 260px;
-    left: -90px;
-    top: -120px;
-    background-color: #241a55;
-}
-
-.glow-b {
-    width: 220px;
-    height: 220px;
-    right: -80px;
-    bottom: -110px;
-    background-color: #1b2a5a;
-}
-
-/* 翻页：两页都常驻，靠 translateY 做跟手视差 */
 .page {
     position: absolute;
     left: 0;
@@ -63,226 +38,418 @@
     width: 100%;
     height: 100%;
     display: flex;
+    flex-direction: row;
+    padding: 6px 8px;
+}
+
+/* 第一屏 */
+.page-home {
+    align-items: stretch;
+}
+
+.home-left {
+    display: flex;
     flex-direction: column;
-}
-
-.page-anim {
-    opacity: 1;
-}
-
-.page-drag {
-    opacity: 1;
-}
-
-/* 时间页 */
-.page-clock {
-    align-items: center;
-    justify-content: center;
-    background-color: rgba(7, 6, 15, 0.72);
-}
-
-.clock-time {
-    font-size: 60px;
-    font-weight: bold;
-    color: #ffffff;
-    letter-spacing: 1px;
-}
-
-.clock-date {
-    margin-top: 2px;
-    font-size: 13px;
-    color: #a3a8c3;
-}
-
-.clock-brand-row {
-    margin-top: 6px;
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-}
-
-.clock-brand {
-    height: 18px;
-    line-height: 18px;
-    padding: 0 10px;
-    font-size: 10px;
-    color: #b9aaff;
-    letter-spacing: 2px;
-    background-color: rgba(74, 60, 140, 0.35);
-    border-radius: 9px;
-}
-
-.clock-version {
-    margin-left: 5px;
-    font-size: 9px;
-    color: #6b7088;
-}
-
-.clock-status {
-    margin-top: 8px;
-    font-size: 10px;
-    color: #8f96b8;
-}
-
-.swipe-hint {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 16px;
-    text-align: center;
-    font-size: 11px;
-    color: #5f6480;
-}
-
-/* 应用页 */
-.page-apps {
-    background-color: #0a0916;
-    padding: 6px 10px 4px;
-}
-
-.apps-head {
-    height: 20px;
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-}
-
-.apps-title {
     margin-right: 8px;
-    font-size: 14px;
+}
+
+.calculator-card {
+    height: 24px;
+    padding: 0 7px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    background-color: rgba(20, 18, 36, 0.78);
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.08);
+    border-radius: 8px;
+}
+
+.sys-title {
+    font-size: 12px;
     font-weight: bold;
     color: #ffffff;
 }
 
-.apps-time {
+.sys-version {
     flex: 1;
-    font-size: 11px;
-    color: #6b7088;
+    margin-left: 6px;
+    font-size: 9px;
+    color: #a1a1aa;
 }
 
-.apps-back {
+.btn-update {
     height: 18px;
     line-height: 18px;
     padding: 0 8px;
-    font-size: 10px;
-    color: #aab3e0;
-    background-color: #171a2b;
+    font-size: 9px;
+    color: #ffffff;
+    background-color: #7c3aed;
     border-radius: 9px;
 }
 
-.apps-grid {
-    flex: 1;
-    margin-top: 3px;
-    display: flex;
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-content: flex-start;
+.apps-h-scroller {
+    height: 84px;
+    margin-top: 4px;
+    background-color: rgba(16, 14, 30, 0.62);
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.06);
+    border-radius: 10px;
 }
 
-.app-item {
-    width: 20%;
-    height: 62px;
+.h-app-list {
+    height: 82px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    padding-left: 4px;
+    padding-right: 4px;
+}
+
+.h-app-item {
+    width: 64px;
+    height: 76px;
+    margin-right: 4px;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    animation: appIn 280ms ease-out;
+    border-radius: 10px;
 }
 
-.app-item-pressed {
-    opacity: 0.82;
+.h-app-item-press {
+    opacity: 0.78;
     transform: scale(0.92);
 }
 
 .app-icon {
     margin-bottom: 4px;
-    width: 34px;
-    height: 34px;
-    border-radius: 11px;
+    border-radius: 12px;
+}
+
+.app-label {
+    width: 60px;
+    font-size: 10px;
+    text-align: center;
+    color: #e5e7eb;
+}
+
+.messages-section {
+    flex: 1;
+    margin-top: 4px;
+    display: flex;
+    flex-direction: column;
+}
+
+.msg-list {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+}
+
+.msg-item {
+    flex: 1;
+    padding: 0 8px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    background-color: rgba(16, 14, 30, 0.72);
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.06);
+    border-radius: 10px;
+}
+
+.msg-icon-box {
+    width: 26px;
+    height: 26px;
+    margin-right: 7px;
     display: flex;
     align-items: center;
     justify-content: center;
+    background-color: #7c3aed;
+    border-radius: 8px;
 }
 
-.app-glyph {
-    font-size: 13px;
+.msg-icon-txt {
+    font-size: 11px;
     font-weight: bold;
     color: #ffffff;
 }
 
-.app-img {
-    width: 19px;
-    height: 19px;
+.msg-content {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
 }
 
-.theme-ai {
-    background-color: #5b5bd6;
-}
-
-.theme-image {
-    background-color: #0f9d7a;
-}
-
-.theme-file {
-    background-color: #c99a2e;
-}
-
-.theme-video {
-    background-color: #d6467f;
-}
-
-.theme-music {
-    background-color: #4f5bd5;
-}
-
-.theme-update {
-    background-color: #1f7ad4;
-}
-
-.theme-settings {
-    background-color: #c4663f;
-}
-
-.theme-terminal {
-    background-color: #12603e;
-}
-
-.theme-apps {
-    background-color: #3f4f8f;
-}
-
-.theme-lock {
-    background-color: #5b2436;
-}
-
-.app-name {
-    font-size: 10px;
-    color: #d6d9e8;
-}
-
-/* 圆点 */
-.dots {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 5px;
+.msg-title-row {
     display: flex;
     flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.msg-title {
+    font-size: 11px;
+    font-weight: bold;
+    color: #f3f4f6;
+}
+
+.msg-time {
+    font-size: 9px;
+    color: #ff9f0a;
+}
+
+.msg-desc {
+    margin-top: 1px;
+    font-size: 9px;
+    color: #a1a1aa;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.msg-avatar {
+    width: 18px;
+    height: 18px;
+    margin-left: 6px;
+    display: flex;
+    align-items: center;
     justify-content: center;
+    background-color: rgba(255, 255, 255, 0.08);
+    border-radius: 9px;
+}
+
+.msg-count-txt {
+    font-size: 12px;
+    color: #c7c7cc;
+}
+
+/* 时钟区 */
+.clock-section {
+    width: 172px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: space-between;
+}
+
+.clock-widget {
+    flex: 1;
+    width: 172px;
+    padding-right: 2px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: center;
+}
+
+.time-text {
+    font-size: 56px;
+    line-height: 60px;
+    font-weight: bold;
+    color: #e9d5ff;
+    text-align: right;
+}
+
+.date-row {
+    margin-top: 1px;
+    display: flex;
+    flex-direction: row;
     align-items: center;
 }
 
-.dot {
-    margin: 0 3px;
-    width: 5px;
-    height: 5px;
-    border-radius: 3px;
-    background-color: #2c2f42;
+.date-text {
+    font-size: 10px;
+    color: #c4b5fd;
+    letter-spacing: 0.5px;
 }
 
-.dot-active {
-    width: 14px;
-    background-color: #8b7bff;
+.account-status-row {
+    width: 172px;
+    height: 30px;
+    margin-top: 4px;
+    padding: 0 6px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    background-color: rgba(20, 18, 36, 0.78);
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.08);
+    border-radius: 9px;
+}
+
+.account-status-avatar {
+    width: 22px;
+    height: 22px;
+    margin-right: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: #7c3aed;
+    border-radius: 11px;
+}
+
+.account-status-avatar-txt {
+    font-size: 10px;
+    font-weight: bold;
+    color: #ffffff;
+}
+
+.account-status-info {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+
+.account-status-name {
+    font-size: 10px;
+    font-weight: bold;
+    color: #f3f4f6;
+}
+
+.account-status-money {
+    font-size: 8px;
+    color: #ff9f0a;
+}
+
+/* 第二屏 */
+.page-media {
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 8px 10px 12px;
+}
+
+.media-card {
+    width: 100%;
+    height: 136px;
+    padding: 0 12px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    background-color: rgba(14, 12, 28, 0.84);
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.08);
+    border-radius: 14px;
+}
+
+.media-left {
+    width: 300px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+}
+
+.cover {
+    margin-right: 12px;
+    border-radius: 14px;
+}
+
+.info-area {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+}
+
+.song-title {
+    font-size: 16px;
+    font-weight: bold;
+    color: #ffffff;
+}
+
+.song-subtitle {
+    margin-top: 2px;
+    font-size: 10px;
+    color: #a1a1aa;
+}
+
+.progress-area {
+    margin-top: 8px;
+    display: flex;
+    flex-direction: column;
+}
+
+.progress-bar {
+    width: 170px;
+    height: 4px;
+    overflow: hidden;
+    background-color: rgba(255, 255, 255, 0.12);
+    border-radius: 2px;
+}
+
+.progress-fill {
+    width: 35%;
+    height: 4px;
+    background-color: #38bdf8;
+    border-radius: 2px;
+}
+
+.time-text-box {
+    margin-top: 3px;
+}
+
+.time-text-small {
+    font-size: 8px;
+    color: #64748b;
+}
+
+.control-area {
+    flex: 1;
+    margin-left: 10px;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+}
+
+.btn-text {
+    width: 62px;
+    height: 30px;
+    margin: 3px;
+    line-height: 30px;
+    text-align: center;
+    font-size: 11px;
+    color: #f3f4f6;
+    background-color: #1c1c1e;
+    border-radius: 8px;
+}
+
+.desk-hint {
+    margin-top: 4px;
+    font-size: 8px;
+    color: rgba(255, 255, 255, 0.35);
+}
+
+/* 启动画面 */
+.startup-cover {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background-color: #080213;
+}
+
+.startup-cover-out {
+    animation: startupFade 320ms ease-out forwards;
+}
+
+.startup-icon {
+    margin-bottom: 8px;
+    border-radius: 14px;
+}
+
+.startup-text {
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.7);
 }
 
 /* 启动与锁屏 */
@@ -338,35 +505,12 @@
     border-radius: 9px;
 }
 
-/* 动画 */
-@keyframes appIn {
+@keyframes startupFade {
     from {
-        opacity: 0;
-        transform: translateY(10px) scale(0.92);
-    }
-
-    to {
         opacity: 1;
-        transform: translateY(0) scale(1);
-    }
-}
-
-@keyframes loliPageUp {
-    from {
-        transform: translateY(100%);
     }
 
     to {
-        transform: translateY(0);
-    }
-}
-
-@keyframes loliPageDown {
-    from {
-        transform: translateY(-100%);
-    }
-
-    to {
-        transform: translateY(0);
+        opacity: 0;
     }
 }
