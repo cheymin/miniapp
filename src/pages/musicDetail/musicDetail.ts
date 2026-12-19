@@ -5,6 +5,7 @@ import { showError, showSuccess } from '../../components/ToastMessage';
 import { normalizeImageUrl } from '../../utils/imageUtils';
 import { exec, exists, joinPath, shellQuote, statPath } from '../../utils/nativeShell';
 import { withTimeout } from '../../utils/async';
+import { runDownload } from '../../utils/downloader';
 import { loadSettings } from '../../utils/settingsStore';
 import { songDownloadUrl } from '../../utils/musicApi';
 import type { MusicSource, Song } from '../../utils/musicApi';
@@ -52,7 +53,6 @@ const musicDetail = defineComponent({
             downloadProgress: 0,
             downloadedBytes: 0,
             totalBytes: 0,
-            progressTimer: null as number | null,
         };
     },
 
@@ -73,6 +73,12 @@ const musicDetail = defineComponent({
 
         progressWidth(): string {
             return `${Math.max(0, Math.min(100, this.downloadProgress))}%`;
+        },
+
+        savedName(): string {
+            if (!this.downloadedPath) { return ''; }
+            const parts = this.downloadedPath.split('/');
+            return parts[parts.length - 1] || this.downloadedPath;
         },
 
         progressText(): string {
@@ -110,10 +116,6 @@ const musicDetail = defineComponent({
         this.duration = Number(options.duration) || 0;
     },
 
-    unmounted() {
-        this.clearProgressTimer();
-    },
-
     methods: {
         goBack() {
             this.$page.finish();
@@ -129,36 +131,6 @@ const musicDetail = defineComponent({
                 pic: this.pic,
                 duration: this.duration,
             });
-        },
-
-        clearProgressTimer() {
-            if (this.progressTimer !== null) {
-                clearInterval(this.progressTimer);
-                this.progressTimer = null;
-            }
-        },
-
-        async readDownloadedSize(path: string): Promise<number> {
-            try {
-                const raw = await withTimeout(exec(`wc -c < ${shellQuote(path)} 2>/dev/null`), 2500, '');
-                return Number(String(raw || '').trim()) || 0;
-            } catch {
-                return 0;
-            }
-        },
-
-        async readHeaderContentLength(headerPath: string): Promise<number> {
-            try {
-                const raw = await withTimeout(
-                    exec(`grep -i '^content-length:' ${shellQuote(headerPath)} 2>/dev/null | tail -1`),
-                    2500,
-                    ''
-                );
-                const match = /(\d+)/.exec(String(raw || ''));
-                return match ? Number(match[1]) || 0 : 0;
-            } catch {
-                return 0;
-            }
         },
 
         async fetchContentLength(url: string): Promise<number> {
@@ -180,22 +152,6 @@ const musicDetail = defineComponent({
             }
         },
 
-        startProgressTimer(temp: string, headerPath: string) {
-            this.clearProgressTimer();
-            this.progressTimer = setInterval(async () => {
-                const size = await this.readDownloadedSize(temp);
-                this.downloadedBytes = size;
-                if (this.totalBytes <= 0) {
-                    const headerSize = await this.readHeaderContentLength(headerPath);
-                    if (headerSize > 0) { this.totalBytes = headerSize; }
-                }
-                if (this.totalBytes > 0) {
-                    this.downloadProgress = Math.min(99, Math.round((size / this.totalBytes) * 100));
-                }
-                this.$forceUpdate();
-            }, 500) as unknown as number;
-        },
-
         async download() {
             if (this.downloading) { return; }
             if (!this.id) {
@@ -210,8 +166,6 @@ const musicDetail = defineComponent({
             this.downloadedPath = '';
             this.$forceUpdate();
 
-            let temp = '';
-            let headerPath = '';
             try {
                 const settings = await loadSettings(true);
                 const dir = settings.musicDownloadDir || '/userdisk/Music';
@@ -228,71 +182,46 @@ const musicDetail = defineComponent({
                     index += 1;
                 }
 
-                temp = `/tmp/cheymin-song-${Date.now()}.${ext}`;
-                headerPath = `/tmp/cheymin-song-${Date.now()}.hdr`;
                 this.status = '正在获取文件信息…';
                 this.$forceUpdate();
-
                 this.totalBytes = await this.fetchContentLength(url);
+
                 this.status = '正在下载…';
                 this.$forceUpdate();
 
-                const cmd =
-                    `curl -s -k -L --connect-timeout 15 --max-time 600 ` +
-                    `-A 'Mozilla/5.0 (Linux; armv7l)' ` +
-                    `-D ${shellQuote(headerPath)} ` +
-                    `-o ${shellQuote(temp)} ` +
-                    `-w '%{http_code} %{content_type} %{size_download}' ` +
-                    shellQuote(url);
-                const metaPromise = exec(cmd);
-                this.startProgressTimer(temp, headerPath);
-                const meta = await withTimeout(metaPromise, 620000, '');
-                this.clearProgressTimer();
+                const result = await runDownload({
+                    url,
+                    target,
+                    total: this.totalBytes,
+                    connections: 4,
+                    timeoutSec: 600,
+                    userAgent: 'Mozilla/5.0 (Linux; armv7l)',
+                    onProgress: (progress) => {
+                        this.downloadedBytes = progress.bytes;
+                        if (progress.total > 0) { this.totalBytes = progress.total; }
+                        this.downloadProgress = progress.done && progress.ok ? 100 : progress.percent;
+                        this.$forceUpdate();
+                    },
+                });
 
-                const parts = String(meta || '').trim().split(/\s+/);
-                const httpCode = Number(parts[0]) || 0;
-                const contentType = String(parts[1] || '').toLowerCase();
-                const size = Number(parts[2]) || 0;
-
-                if (this.totalBytes <= 0) {
-                    const headerSize = await this.readHeaderContentLength(headerPath);
-                    if (headerSize > 0) { this.totalBytes = headerSize; }
-                }
-                if (size > 0) {
-                    this.downloadedBytes = size;
-                    this.downloadProgress = 100;
+                if (!result.ok) {
+                    throw new Error(result.error || '下载失败');
                 }
 
-                if (
-                    httpCode >= 400 || size <= 0 ||
-                    contentType.indexOf('json') >= 0 ||
-                    contentType.indexOf('text/html') >= 0
-                ) {
-                    throw new Error('音源解析失败，可能版权受限或上游不可用');
-                }
-
-                await exec(`mv -f ${shellQuote(temp)} ${shellQuote(target)}`);
                 const info = await statPath(target);
                 if (!info || info.dir || info.size <= 0) {
                     throw new Error('下载文件为空');
                 }
 
                 this.downloadedPath = target;
+                this.downloadedBytes = info.size;
                 this.downloadProgress = 100;
-                this.status = `已下载：${info.size > 0 ? this.formatSize(info.size) : ''}`;
+                this.status = `已下载：${this.formatSize(info.size)}`;
                 showSuccess('下载完成');
             } catch (e) {
-                this.clearProgressTimer();
-                if (temp) {
-                    await exec(`rm -f ${shellQuote(temp)}`).catch(() => undefined);
-                }
                 this.status = String(e || '下载失败');
                 showError(this.status);
             } finally {
-                this.clearProgressTimer();
-                if (headerPath) {
-                    exec(`rm -f ${shellQuote(headerPath)} 2>/dev/null; true`).catch(() => undefined);
-                }
                 this.downloading = false;
                 this.$forceUpdate();
             }

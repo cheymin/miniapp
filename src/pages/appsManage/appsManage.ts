@@ -141,14 +141,15 @@ const appsManage = defineComponent({
         },
 
         canToggleDesktop(app: InstalledApp): boolean {
-            if (!this.registryPath) { return false; }
+            // 注册表路径可能是在扫描安装目录时才拿到的，交给 setDesktopVisible 自己找可写文件，
+            // 这里只拦「受保护且已显示」这种绝对不能隐藏的情况。
             if (app.desktop && app.protected) { return false; }
             return true;
         },
 
         async toggleDesktop(app: InstalledApp) {
-            if (!this.snapshot || !this.registryPath) {
-                showError('未找到可写的 packages.json');
+            if (!this.snapshot) {
+                showError('未读取到已安装应用列表，请先刷新');
                 return;
             }
             const target = !app.desktop;

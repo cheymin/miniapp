@@ -9,8 +9,9 @@
 // 首次检测到词库文件时用设备自带的 awk 建立按首字母拆分的索引，
 // 之后按键查询只 grep 对应的小文件，避免把十几 MB 词库读进 QuickJS 内存。
 
-import { exec, exists, list, readText, shellQuote, statPath, writeText } from './nativeShell';
+import { exec, exists, list, readText, shellQuote, writeText } from './nativeShell';
 import { withTimeout } from './async';
+import { runDownload } from './downloader';
 
 export interface PinyinCandidate {
     text: string;
@@ -463,36 +464,25 @@ export function getDictDownloadState(): DictDownloadState {
     return { ...downloadState };
 }
 
-async function downloadOne(url: string, target: string, baseBytes: number, expectedSize: number): Promise<boolean> {
-    await exec(`rm -f ${shellQuote(target)}`);
-    const timer = setInterval(async () => {
-        try {
-            const info = await statPath(target);
-            if (info) {
-                downloadState.downloaded = baseBytes + info.size;
-                downloadState.percent = downloadState.total > 0
-                    ? Math.min(99, Math.round((downloadState.downloaded / downloadState.total) * 100))
-                    : 0;
-            }
-        } catch {
-            // 忽略轮询错误
-        }
-    }, 600) as unknown as number;
-    try {
-        const cmd =
-            `curl -s -k -L --connect-timeout 10 --max-time 600 ` +
-            `-o ${shellQuote(target)} -w '%{http_code} %{size_download}' ${shellQuote(url)}`;
-        const meta = await withTimeout(exec(cmd), 620000, '');
-        const parts = String(meta || '').trim().split(/\s+/);
-        const code = Number(parts[0]) || 0;
-        const info = await statPath(target);
-        const size = info ? info.size : 0;
-        return code >= 200 && code < 300 && size >= Math.floor(expectedSize * 0.9);
-    } catch {
-        return false;
-    } finally {
-        clearInterval(timer);
-    }
+async function downloadOne(url: string, target: string, baseBytes: number, expectedSize: number, fileName: string): Promise<boolean> {
+    const result = await runDownload({
+        url,
+        target,
+        total: expectedSize,
+        connections: 4,
+        timeoutSec: 900,
+        onProgress: (progress) => {
+            const downloaded = baseBytes + progress.bytes;
+            downloadState.downloaded = downloaded;
+            downloadState.percent = downloadState.total > 0
+                ? Math.min(99, Math.round((downloaded / downloadState.total) * 100))
+                : 0;
+            downloadState.message = progress.total > 0
+                ? `正在下载 ${fileName} ${progress.percent}%`
+                : `正在下载 ${fileName}`;
+        },
+    });
+    return result.ok;
 }
 
 export async function downloadDictPreset(presetId: string): Promise<{ ok: boolean; error?: string }> {
@@ -526,10 +516,10 @@ export async function downloadDictPreset(presetId: string): Promise<{ ok: boolea
             downloadState.fileName = file.name;
             downloadState.message = `正在下载 ${file.name}（${i + 1}/${preset.files.length}）`;
             const mirrorUrl = DICT_MIRROR_PATTERN.replace('{url}', file.url);
-            let ok = await downloadOne(mirrorUrl, part, completed, file.size);
+            let ok = await downloadOne(mirrorUrl, part, completed, file.size, file.name);
             if (!ok) {
                 downloadState.message = `镜像失败，改用直连 ${file.name}`;
-                ok = await downloadOne(file.url, part, completed, file.size);
+                ok = await downloadOne(file.url, part, completed, file.size, file.name);
             }
             if (!ok) { throw new Error(`下载 ${file.name} 失败，请检查网络`); }
             completed += file.size;

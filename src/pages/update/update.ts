@@ -5,6 +5,7 @@ import { showError, showSuccess } from '../../components/ToastMessage';
 import { APP_ID, APP_VERSION, DEVICE_MODEL, GITHUB_OWNER, RELEASE_REPO } from '../../utils/appInfo';
 import { exec, shellQuote } from '../../utils/nativeShell';
 import { withTimeout } from '../../utils/async';
+import { runDownload } from '../../utils/downloader';
 import { installAmrPackage } from '../../utils/appRegistry';
 
 export type UpdateOptions = {};
@@ -57,7 +58,6 @@ const update = defineComponent({
             downloadPath: '',
             downloadedBytes: 0,
             progress: 0,
-            progressTimer: null as number | null,
 
             mirrors: MIRRORS,
             selectedMirror: 'langningchen',
@@ -302,38 +302,6 @@ const update = defineComponent({
             });
         },
 
-        clearProgressTimer() {
-            if (this.progressTimer !== null) {
-                clearInterval(this.progressTimer);
-                this.progressTimer = null;
-            }
-        },
-
-        async readDownloadedSize(): Promise<number> {
-            try {
-                const raw = await withTimeout(
-                    exec(`wc -c < ${shellQuote(this.downloadPath)} 2>/dev/null`),
-                    3000,
-                    ''
-                );
-                return Number(String(raw || '').trim()) || 0;
-            } catch {
-                return 0;
-            }
-        },
-
-        startProgressTimer() {
-            this.clearProgressTimer();
-            this.progressTimer = setInterval(async () => {
-                const size = await this.readDownloadedSize();
-                this.downloadedBytes = size;
-                if (this.fileSize > 0) {
-                    this.progress = Math.min(100, Math.round((size / this.fileSize) * 100));
-                }
-                this.$forceUpdate();
-            }, 800) as unknown as number;
-        },
-
         async downloadUpdate() {
             if (this.busy || !this.canInstall) {
                 if (!this.canInstall) { showError('请选择带安装包的版本'); }
@@ -350,28 +318,29 @@ const update = defineComponent({
                 this.downloadPath = `/userdisk/pentool_update_${Date.now()}.amr`;
                 await exec(`rm -f ${shellQuote(this.downloadPath)}`);
 
-                this.startProgressTimer();
                 this.hint = `正在下载 v${this.selectedVersion}…`;
                 this.$forceUpdate();
 
-                const cmd =
-                    `curl -k -L --connect-timeout 10 --max-time 280 ` +
-                    `-A 'Pentool/${APP_VERSION}' ` +
-                    `-o ${shellQuote(this.downloadPath)} ` +
-                    `-w '%{http_code} %{size_download}' ` +
-                    shellQuote(url);
-                const meta = await withTimeout(exec(cmd), DOWNLOAD_TIMEOUT, '');
-                this.clearProgressTimer();
+                const result = await runDownload({
+                    url,
+                    target: this.downloadPath,
+                    total: this.fileSize,
+                    connections: 4,
+                    timeoutSec: Math.max(60, Math.floor(DOWNLOAD_TIMEOUT / 1000)),
+                    userAgent: `Pentool/${APP_VERSION}`,
+                    onProgress: (p) => {
+                        this.downloadedBytes = p.bytes;
+                        this.progress = p.done && p.ok ? 100 : Math.min(99, p.percent);
+                        this.$forceUpdate();
+                    },
+                });
 
-                const parts = String(meta || '').trim().split(/\s+/);
-                const httpCode = Number(parts[0]) || 0;
-                const size = await this.readDownloadedSize();
-                this.downloadedBytes = size;
-                this.progress = 100;
-
-                if (!size || size <= 0 || (httpCode >= 400 && httpCode !== 0)) {
-                    throw new Error(`下载失败（HTTP ${httpCode || '超时'}）`);
+                if (!result.ok) {
+                    throw new Error(result.error || '下载失败');
                 }
+
+                this.downloadedBytes = result.bytes;
+                this.progress = 100;
 
                 this.status = 'installing';
                 this.hint = `v${this.selectedVersion} 下载完成，正在安装…`;
@@ -387,7 +356,6 @@ const update = defineComponent({
                     try { $falcon.closeApp(); } catch { /* 忽略 */ }
                 }, 300);
             } catch (e) {
-                this.clearProgressTimer();
                 this.status = 'error';
                 this.errorMessage = String(e || '下载失败');
                 this.hint = this.errorMessage;

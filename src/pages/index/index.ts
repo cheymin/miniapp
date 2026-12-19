@@ -87,6 +87,7 @@ const index = defineComponent({
             audioError: '',
             audioStatus: '',
             audioTimer: null as number | null,
+            sharedSyncTimer: null as number | null,
             audioLocalPath: '',
             audioUrl: '',
             playMode: 'order' as 'order' | 'loop' | 'single',
@@ -325,6 +326,7 @@ const index = defineComponent({
         this.clockTimer = setInterval(() => this.updateClock(), 1000);
         this.loadDesktopSettings();
         this.runStartupCover();
+        this.startSharedSync();
     },
 
     onShow() {
@@ -359,9 +361,80 @@ const index = defineComponent({
             this.startupFadeTimer = null;
         }
         this.stopAudioTimer();
+        this.stopSharedSync();
     },
 
     methods: {
+        startSharedSync() {
+            this.stopSharedSync();
+            // 播放器页与桌面是两个独立 JS 包，只能靠状态文件 + 原生 Player 对齐。
+            // 之前只在 onShow 时读一次，播放器页里换了歌/开始播，桌面就「没反应」。
+            this.sharedSyncTimer = setInterval(() => { this.pullSharedState(); }, 2000) as unknown as number;
+        },
+
+        stopSharedSync() {
+            if (this.sharedSyncTimer !== null) {
+                clearInterval(this.sharedSyncTimer);
+                this.sharedSyncTimer = null;
+            }
+        },
+
+        async pullSharedState() {
+            if (this.audioLoading) { return; }
+            let state: any = null;
+            try {
+                state = await readMusicState();
+            } catch {
+                state = null;
+            }
+
+            if (state && state.song) {
+                if (!this.nowPlaying || this.nowPlaying.id !== state.song.id) {
+                    this.nowPlaying = state.song;
+                    this.playQueue = state.queue.length ? state.queue : [state.song];
+                    this.queueIdx = state.queueIndex;
+                    this.playMode = state.playMode;
+                    this.speed = state.speed;
+                    this.audioLocalPath = state.localPath;
+                    this.audioUrl = state.url;
+                    this.audioPosition = state.position;
+                    this.audioDuration = state.duration
+                        || (state.song.duration > 0 ? Math.round(state.song.duration * 1000) : 0);
+                    this.audioError = '';
+                    this.audioStatus = '';
+                    this.loadLyricsForSong(state.song);
+                } else {
+                    if (state.queue.length) { this.playQueue = state.queue; }
+                    this.queueIdx = state.queueIndex;
+                    this.playMode = state.playMode;
+                    this.speed = state.speed;
+                    if (state.localPath) { this.audioLocalPath = state.localPath; }
+                    if (state.url) { this.audioUrl = state.url; }
+                }
+            }
+
+            try {
+                const info = Player && Player.info ? Player.info() : null;
+                if (info) {
+                    this.audioPlaying = !!info.playing;
+                    this.audioPaused = !!info.paused;
+                    if (!this.isAudioDragging && Number(info.position) >= 0) {
+                        this.audioPosition = Number(info.position) || 0;
+                    }
+                    if (Number(info.duration) > 0) { this.audioDuration = Number(info.duration); }
+                    if (info.playing) {
+                        if (this.audioTimer === null) { this.startAudioTimer(); }
+                    } else if (!info.paused && this.audioTimer !== null) {
+                        this.stopAudioTimer();
+                    }
+                    this.updateLyricIndex();
+                }
+            } catch {
+                // 忽略原生播控异常
+            }
+            this.$forceUpdate();
+        },
+
         runStartupCover() {
             this.startupTimer = setTimeout(() => {
                 this.startupLeaving = true;
@@ -767,7 +840,12 @@ const index = defineComponent({
                 }
                 this.audioStatus = '正在缓存音频…';
                 this.$forceUpdate();
-                const local = await ensureLocalAudio(song, this.audioUrl, this.audioLocalPath);
+                const local = await ensureLocalAudio(song, this.audioUrl, this.audioLocalPath, (progress) => {
+                    this.audioStatus = progress.total > 0
+                        ? `正在缓存音频 ${progress.percent}%`
+                        : '正在缓存音频…';
+                    this.$forceUpdate();
+                });
                 this.audioUrl = local.url;
                 this.audioLocalPath = local.localPath;
                 const durationMs = this.audioDuration > 0 ? this.audioDuration : (song.duration > 0 ? Math.round(song.duration * 1000) : 0);

@@ -6,7 +6,7 @@
 //   - 启动 / 卸载统一走设备自带的 miniapp_cli；
 //   - 安装只接受 .amr，链接会先下载到 /tmp 再交给 miniapp_cli。
 
-import { exec, list, readText, shellQuote, statPath } from './nativeShell';
+import { exec, exists, list, readText, shellQuote, statPath } from './nativeShell';
 
 export interface InstalledApp {
     appid: string;
@@ -307,15 +307,53 @@ function findEntry(root: any, appid: string): any | null {
 }
 
 async function writeFileAtomic(path: string, content: string): Promise<void> {
-    const tmp = `${path}.tmp.${Date.now()}`;
+    // 直接覆盖原文件，不做 tmp + mv：
+    //   1. packages.json 在部分固件上是符号链接，mv 会把链接替换成普通文件，
+    //      真正的注册表没被改到，桌面自然「隐藏了还在」；
+    //   2. 原地写入还能保留原有属主/权限，系统桌面进程才读得到。
     const size = 6000;
     await exec(`mkdir -p ${shellQuote(dirOf(path))}`);
-    for (let offset = 0; offset < content.length || offset === 0; offset += size) {
-        const chunk = content.slice(offset, offset + size);
-        const op = offset === 0 ? '>' : '>>';
-        await exec(`printf '%s' ${shellQuote(chunk)} ${op} ${shellQuote(tmp)}`);
+    const chunks = Math.max(1, Math.ceil(content.length / size));
+    for (let index = 0; index < chunks; index += 1) {
+        const chunk = content.slice(index * size, (index + 1) * size);
+        const op = index === 0 ? '>' : '>>';
+        await exec(`printf '%s' ${shellQuote(chunk)} ${op} ${shellQuote(path)}`);
     }
-    await exec(`mv -f ${shellQuote(tmp)} ${shellQuote(path)}`);
+}
+
+/** 所有实际存在、且注册表里有该应用的 packages.json */
+async function writableRegistries(
+    snapshot: RegistrySnapshot,
+    appid: string
+): Promise<Array<{ path: string; root: any }>> {
+    const result: Array<{ path: string; root: any }> = [];
+    const seen: { [path: string]: boolean } = {};
+
+    if (snapshot.path && snapshot.root && findEntry(snapshot.root, appid)) {
+        result.push({ path: snapshot.path, root: snapshot.root });
+        seen[snapshot.path] = true;
+    }
+
+    for (const candidate of PACKAGES_JSON_CANDIDATES) {
+        if (seen[candidate]) { continue; }
+        if (!(await exists(candidate))) { continue; }
+        let raw = '';
+        try {
+            raw = await readText(candidate);
+        } catch {
+            continue;
+        }
+        if (!raw || raw.trim().charAt(0) !== '{') { continue; }
+        try {
+            const root = JSON.parse(raw);
+            if (!findEntry(root, appid)) { continue; }
+            result.push({ path: candidate, root });
+            seen[candidate] = true;
+        } catch {
+            // 解析失败就跳过这个候选
+        }
+    }
+    return result;
 }
 
 export async function setDesktopVisible(
@@ -323,9 +361,6 @@ export async function setDesktopVisible(
     appid: string,
     visible: boolean
 ): Promise<void> {
-    if (!snapshot.path || !snapshot.root) {
-        throw new Error('未找到可写的 packages.json');
-    }
     if (!isSafeName(appid)) {
         throw new Error('应用标识不合法');
     }
@@ -335,20 +370,28 @@ export async function setDesktopVisible(
         throw new Error('受保护的应用不能隐藏');
     }
 
-    const entry = findEntry(snapshot.root, appid);
-    if (!entry) {
+    const registries = await writableRegistries(snapshot, appid);
+    if (!registries.length) {
+        throw new Error('未找到可写的 packages.json');
+    }
+
+    let written = 0;
+    for (const registry of registries) {
+        const entry = findEntry(registry.root, appid);
+        if (!entry) { continue; }
+        const flag = Number(entry.flag);
+        const base = isNaN(flag) ? 1 : flag;
+        entry.flag = visible ? (base | 1) : (base & ~1);
+        entry.desktop = visible;
+        await writeFileAtomic(registry.path, JSON.stringify(registry.root));
+        written += 1;
+    }
+    if (!written) {
         throw new Error('应用不在注册表中');
     }
 
-    const flag = Number(entry.flag);
-    const base = isNaN(flag) ? 0 : flag;
-    entry.flag = visible ? (base | 1) : (base & ~1);
-    entry.desktop = visible;
-
-    await writeFileAtomic(snapshot.path, JSON.stringify(snapshot.root));
-
     // Shell.exec 不返回退出码，写回后再读一遍确认真的生效。
-    const verifiedRaw = await readText(snapshot.path);
+    const verifiedRaw = await readText(registries[0].path);
     let verified: any;
     try {
         verified = JSON.parse(verifiedRaw);
@@ -360,7 +403,8 @@ export async function setDesktopVisible(
         throw new Error('写入注册表失败');
     }
     const verifiedFlag = Number(verifiedEntry.flag);
-    if (isNaN(verifiedFlag) || (verifiedFlag & 1) !== (visible ? 1 : 0)) {
+    const flagOk = !isNaN(verifiedFlag) && (verifiedFlag & 1) === (visible ? 1 : 0);
+    if (!flagOk && verifiedEntry.desktop !== visible) {
         throw new Error('写入注册表失败，请检查文件权限');
     }
 }
