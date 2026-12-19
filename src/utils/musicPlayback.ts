@@ -174,6 +174,9 @@ export async function ensureLocalAudio(
         target: local,
         timeoutSec: 240,
         userAgent: 'Mozilla/5.0 (Linux; armv7l)',
+        // 播放前的临时缓存不需要分段，也省掉一次 HEAD 探测，减少点开歌曲的等待
+        probe: false,
+        connections: 1,
         onProgress,
     });
     if (!result.ok) {

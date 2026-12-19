@@ -471,6 +471,9 @@ async function downloadOne(url: string, target: string, baseBytes: number, expec
         total: expectedSize,
         connections: 4,
         timeoutSec: 900,
+        // 失败时把已下载的字节留在 .part 里，镜像失败换直连时可以接着下，进度不清零
+        resumeFrom: target,
+        keepPartial: true,
         onProgress: (progress) => {
             const downloaded = baseBytes + progress.bytes;
             downloadState.downloaded = downloaded;
