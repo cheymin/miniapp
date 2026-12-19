@@ -293,8 +293,9 @@ h1{font-size:22px;margin:0 0 4px;letter-spacing:.5px}
 .drop{display:flex;flex-direction:column;align-items:center;justify-content:center;border:1px dashed #3a3f66;border-radius:12px;padding:18px;background:#101221;text-align:center}
 .drop input{width:100%;color:#c7cbe8;font-size:13px;margin-bottom:10px}
 .actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-button{height:36px;padding:0 14px;border:0;border-radius:10px;background:#5b6cff;color:#fff;font-size:13px;font-weight:600;cursor:pointer}
-button.ghost{background:#232744;color:#cfd5ff}button.danger{background:#3a1e25;color:#ff8f98}button:active{opacity:.8}
+button,label.btn{height:36px;padding:0 14px;border:0;border-radius:10px;background:#5b6cff;color:#fff;font-size:13px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+label.btn input{display:none}
+button.ghost{background:#232744;color:#cfd5ff}button.danger{background:#3a1e25;color:#ff8f98}button:active,label.btn:active{opacity:.8}
 input[type=text]{height:36px;padding:0 11px;border-radius:10px;border:1px solid #333957;background:#0d0f1b;color:#f2f3ff;font-size:13px}
 ul{list-style:none;margin:0;padding:0}
 li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 4px;border-bottom:1px solid #23263c}
@@ -315,13 +316,12 @@ li:last-child{border-bottom:0}
 
 <div class="card">
   <div class="drop">
-    <input type="file" id="f" multiple>
-    <input type="file" id="ff" multiple webkitdirectory style="display:none">
     <div class="actions">
-      <button onclick="up()">上传文件</button>
-      <button onclick="upFolder()">上传文件夹</button>
+      <label class="btn">上传文件<input type="file" id="f" multiple></label>
+      <label class="btn" id="upFolderBtn" style="display:__FOLDER_DISPLAY__">上传文件夹<input type="file" id="ff" multiple webkitdirectory></label>
       <button class="ghost" onclick="load()">刷新列表</button>
     </div>
+    <div class="sub" style="margin:10px 0 0">支持直接上传整个文件夹（保留目录结构）</div>
   </div>
   <div class="st" id="st"></div>
 </div>
@@ -377,8 +377,7 @@ function upInput(input){
     input.value='';load();
   }).catch(e=>setSt('上传失败：'+e));
 }
-function up(){upInput(document.getElementById('f'))}
-function upFolder(){document.getElementById('ff').click()}
+document.getElementById('f').addEventListener('change',function(){upInput(this)})
 document.getElementById('ff').addEventListener('change',function(){upInput(this)})
 load();
 </script></body></html>)HTMLPAGE";
@@ -695,12 +694,25 @@ void TransferServer::handleClient(int fd)
             std::lock_guard<std::mutex> lock(mutex);
             rootCopy = shareRoot;
         }
+        bool allowFolder = true;
+        nlohmann::json appSettings = readJsonObject(kSettingsPath);
+        if (appSettings.contains("transferAllowFolder") && appSettings["transferAllowFolder"].is_boolean())
+        {
+            allowFolder = appSettings["transferAllowFolder"].get<bool>();
+        }
         std::string page = kPageHtml;
         size_t pos = 0;
         while ((pos = page.find("__ROOT__", pos)) != std::string::npos)
         {
             page.replace(pos, 8, rootCopy);
             pos += rootCopy.size();
+        }
+        const std::string folderDisplay = allowFolder ? "inline-flex" : "none";
+        pos = 0;
+        while ((pos = page.find("__FOLDER_DISPLAY__", pos)) != std::string::npos)
+        {
+            page.replace(pos, 18, folderDisplay);
+            pos += folderDisplay.size();
         }
         respond(fd, 200, "OK", "text/html; charset=utf-8", page);
         return;

@@ -1,8 +1,8 @@
 // 词库查询：不再内置词库，改为读取用户推送到设备目录的词库文件。
 //
 // 支持两种格式：
-//   1. Rime 词库（.dict.yaml / .yaml），每行：词语<TAB>拼音(空格分隔)<TAB>权重
-//      例如：你好	ni hao	100
+//   1. Rime 词库（.dict.yaml / .yaml），每行：词语<TAB>拼音(空格分隔，支持带声调)<TAB>权重
+//      例如：你好	ni hao	100 或 你好	nǐ hǎo	100
 //   2. 简单文本（.txt / .tsv），每行：拼音<TAB>词1 词2 ...
 //      例如：nihao	你好 您号
 //
@@ -53,12 +53,18 @@ const AWK_SCRIPT = `BEGIN {
     }
     next;
   }
-  if (b ~ /^[a-z]/) {
+  if (a !~ /^[a-zA-Z0-9_.-]+$/) {
     code = b;
+    gsub(/[āáǎà]/, "a", code);
+    gsub(/[ēéěè]/, "e", code);
+    gsub(/[īíǐì]/, "i", code);
+    gsub(/[ōóǒò]/, "o", code);
+    gsub(/[ūúǔù]/, "u", code);
+    gsub(/[ǖǘǚǜü]/, "v", code);
+    gsub(/[ńňǹ]/, "n", code);
+    gsub(/[ḿ]/, "m", code);
     gsub(/[ ',]/, "", code);
-    if (code ~ /^[a-z]+$/) {
-      if (a !~ /^[a-zA-Z]+$/) add(code, a, $3);
-    }
+    if (code ~ /^[a-z]+$/) add(code, a, $3);
   }
 }
 function c2d(ch) {
@@ -201,7 +207,7 @@ async function buildIndex(sources: DictSource[]): Promise<DictStatus> {
     await writeText(AWK_PATH, AWK_SCRIPT);
     const files = sources.map((item) => shellQuote(item.path)).join(' ');
     const cmd = `awk -f ${shellQuote(AWK_PATH)} ${files} 2>/dev/null`;
-    await withTimeout(exec(cmd), 300000, '');
+    await withTimeout(exec(cmd), 900000, '');
     const metaText = metaFor(sources);
     await writeText(META_PATH, metaText);
     clearCache();

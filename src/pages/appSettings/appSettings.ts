@@ -22,7 +22,9 @@ import aboutIcon from '../../../images/home/about.png';
 import webuiIcon from '../../../images/home/webui.png';
 import searchIcon from '../../../images/settings/search.png';
 
-export type appSettingsOptions = {};
+export interface appSettingsOptions {
+    section?: string;
+}
 
 const LEGACY_CACHE = '/userdisk/.cheymin/player';
 const TEMP_CACHE = '/tmp/cheymin-player';
@@ -58,6 +60,7 @@ const appSettings = defineComponent({
             viewerSwipe: DEFAULT_SETTINGS.viewerSwipe,
             transferPort: DEFAULT_SETTINGS.transferPort,
             transferRoot: DEFAULT_SETTINGS.transferRoot,
+            transferAllowFolder: DEFAULT_SETTINGS.transferAllowFolder,
             webuiPort: DEFAULT_SETTINGS.webuiPort,
             keyboardMode: DEFAULT_SETTINGS.keyboardMode as 'system' | 'builtin',
             musicDownloadDir: DEFAULT_SETTINGS.musicDownloadDir,
@@ -131,6 +134,11 @@ const appSettings = defineComponent({
     },
 
     mounted() {
+        const page = this.$page as any;
+        const options = (page.loadOptions || page.options || {}) as appSettingsOptions;
+        if (options && options.section && this.navItems.some((item: any) => item.id === options.section)) {
+            this.activeSection = options.section;
+        }
         this.refreshPasswordState();
         this.refreshSettings();
         this.loadDeviceInfo();
@@ -188,6 +196,7 @@ const appSettings = defineComponent({
             this.viewerSwipe = settings.viewerSwipe;
             this.transferPort = settings.transferPort;
             this.transferRoot = settings.transferRoot;
+            this.transferAllowFolder = settings.transferAllowFolder;
             this.webuiPort = settings.webuiPort;
             this.keyboardMode = settings.keyboardMode;
             this.musicDownloadDir = settings.musicDownloadDir;
@@ -338,6 +347,18 @@ const appSettings = defineComponent({
                     if (!value.trim().startsWith('/')) { return '请输入绝对路径'; }
                 }
             );
+        },
+
+        async toggleTransferFolder() {
+            const next = !this.transferAllowFolder;
+            try {
+                await saveSettings({ transferAllowFolder: next });
+                this.transferAllowFolder = next;
+                this.$forceUpdate();
+                showSuccess(next ? '已允许网页端上传文件夹' : '已禁止网页端上传文件夹');
+            } catch (e) {
+                showError(`保存失败: ${e}`);
+            }
         },
 
         editTransferPort() {

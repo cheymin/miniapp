@@ -254,6 +254,15 @@
                                 </div>
                                 <text class="as-row-value">{{ transferPort }}</text>
                             </div>
+                            <div class="as-row as-row-line" @click="toggleTransferFolder">
+                                <div class="as-row-body">
+                                    <text class="as-row-title">允许上传文件夹</text>
+                                    <text class="as-row-sub">开启后网页端可直接选择整个文件夹上传</text>
+                                </div>
+                                <div class="st-toggle" :style="{ backgroundColor: transferAllowFolder ? '#0a84ff' : '#2c2c2e' }">
+                                    <div class="st-toggle-thumb" :style="{ transform: transferAllowFolder ? 'translateX(13px)' : 'translateX(0px)' }"></div>
+                                </div>
+                            </div>
                         </div>
                     </div>
 

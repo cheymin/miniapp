@@ -4,7 +4,7 @@ import { defineComponent } from 'vue';
 import { Transfer } from 'langningchen';
 import { showError, showSuccess } from '../../components/ToastMessage';
 import { getCachedScreenSize } from '../../utils/device';
-import { loadSettings, invalidateSettings } from '../../utils/settingsStore';
+import { loadSettings, invalidateSettings, saveSettings } from '../../utils/settingsStore';
 
 export type transferOptions = {};
 
@@ -18,6 +18,7 @@ const transfer = defineComponent({
             url: '',
             port: 0,
             root: '',
+            allowFolder: true,
             error: '',
             portTarget: 8080,
             screenWidth: getCachedScreenSize().width,
@@ -29,6 +30,7 @@ const transfer = defineComponent({
         loadSettings(true).then((settings) => {
             this.portTarget = settings.transferPort;
             this.root = settings.transferRoot;
+            this.allowFolder = settings.transferAllowFolder;
             this.startServer();
         }).catch(() => this.startServer());
     },
@@ -96,6 +98,26 @@ const transfer = defineComponent({
                 showSuccess('快传服务已关闭');
                 this.$forceUpdate();
             }
+        },
+
+        async toggleAllowFolder() {
+            const next = !this.allowFolder;
+            try {
+                await saveSettings({ transferAllowFolder: next });
+                this.allowFolder = next;
+                this.$forceUpdate();
+                showSuccess(next ? '已允许网页端上传文件夹，刷新网页生效' : '已禁止网页端上传文件夹');
+            } catch (e) {
+                showError(`保存失败: ${e}`);
+            }
+        },
+
+        openSettings() {
+            $falcon.navTo('appSettings', { section: 'transfer' });
+        },
+
+        openWebUI() {
+            $falcon.navTo('webui', {});
         },
 
         goBack() {

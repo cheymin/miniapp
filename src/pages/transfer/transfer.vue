@@ -5,6 +5,8 @@
                 <text class="tf-btn" @click="goBack">返回</text>
                 <text class="tf-title">文件快传</text>
                 <text class="tf-state">{{ running ? '运行中' : '已停止' }}</text>
+                <text class="tf-btn" @click="openWebUI">WebUI</text>
+                <text class="tf-btn" @click="openSettings">设置</text>
                 <text class="tf-btn" @click="refresh">刷新</text>
             </div>
 
@@ -13,12 +15,22 @@
                     <text class="tf-label">同局域网设备在浏览器打开</text>
                     <text v-if="running && url" class="tf-url">{{ url }}</text>
                     <text v-else class="tf-url tf-url-off">{{ busy ? '正在启动…' : '服务未开启' }}</text>
-                    <text class="tf-hint">支持上传文件到笔、下载、重命名、删除共享目录里的文件，并可新建文件夹。</text>
+                    <text class="tf-hint">支持上传文件或整个文件夹到笔（保留目录结构）、下载、重命名、删除共享目录里的文件，并可新建文件夹。</text>
                 </div>
 
                 <div class="tf-meta">
                     <text class="tf-meta-item">端口 {{ port || portTarget }}</text>
                     <text class="tf-meta-item">目录 {{ root }}</text>
+                </div>
+
+                <div class="tf-switch-row" @click="toggleAllowFolder">
+                    <div class="tf-switch-body">
+                        <text class="tf-switch-title">网页端上传文件夹</text>
+                        <text class="tf-switch-sub">开启后网页上可直接选择整个文件夹上传</text>
+                    </div>
+                    <div class="tf-toggle" :style="{ backgroundColor: allowFolder ? '#0a84ff' : '#2c2c2e' }">
+                        <div class="tf-toggle-thumb" :style="{ transform: allowFolder ? 'translateX(13px)' : 'translateX(0px)' }"></div>
+                    </div>
                 </div>
 
                 <text v-if="error" class="tf-error">{{ error }}</text>
