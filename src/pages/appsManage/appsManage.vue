@@ -19,7 +19,7 @@
 
 <template>
     <div>
-        <div class="am">
+        <div class="container am">
             <div class="am-head">
                 <text class="am-back" @click="goBack">返回</text>
                 <text class="am-title">全部应用</text>

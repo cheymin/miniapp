@@ -8,19 +8,18 @@ import { exec } from '../../utils/nativeShell';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from '../../utils/settingsStore';
 import { APP_VERSION } from '../../utils/appInfo';
 import { EMPTY_DEVICE_STATUS, DeviceStatus, formatMb, loadDeviceStatus } from '../../utils/deviceInfo';
-import aiIcon from '../../../images/desktop_loli/assis0.png';
-import appsIcon from '../../../images/desktop_loli/tools0.png';
-import galleryIcon from '../../../images/desktop_loli/xc1.png';
+import { DICT_DIR, getDictStatus, importUserDict } from '../../utils/pinyinDict';
+import aiIcon from '../../../images/home/ai.png';
+import appsIcon from '../../../images/home/apps.png';
+import galleryIcon from '../../../images/home/gallery.png';
 import keyboardIcon from '../../../images/home/keyboard.png';
 import lockIcon from '../../../images/home/lock.png';
-import musicIcon from '../../../images/desktop_loli/music1.png';
-import storageIcon from '../../../images/desktop_loli/files1.png';
-import transferIcon from '../../../images/desktop_loli/shop2.png';
-import updateIcon from '../../../images/desktop_loli/refresh.png';
-import aboutIcon from '../../../images/desktop_loli/settings1.png';
-import fileIcon from '../../../images/desktop_loli/files1.png';
-import settingsIcon from '../../../images/desktop_loli/settings1.png';
-import browserIcon from '../../../images/desktop_loli/browser1.png';
+import musicIcon from '../../../images/home/music.png';
+import storageIcon from '../../../images/home/storage.png';
+import transferIcon from '../../../images/home/transfer.png';
+import updateIcon from '../../../images/home/update.png';
+import aboutIcon from '../../../images/home/about.png';
+import webuiIcon from '../../../images/home/webui.png';
 import searchIcon from '../../../images/settings/search.png';
 
 export type appSettingsOptions = {};
@@ -46,11 +45,12 @@ const appSettings = defineComponent({
                 transfer: transferIcon,
                 update: updateIcon,
                 about: aboutIcon,
-                file: fileIcon,
-                settings: settingsIcon,
-                browser: browserIcon,
+                webui: webuiIcon,
                 search: searchIcon,
             },
+            dictDir: DICT_DIR,
+            dictStatusText: '正在检测词库…',
+            dictReady: false,
             searchKeyword: '',
             activeSection: 'info',
             galleryDir: DEFAULT_SETTINGS.galleryDir,
@@ -74,8 +74,8 @@ const appSettings = defineComponent({
                 { id: 'gallery', title: '图库与图片', subtitle: '目录与查看器', icon: galleryIcon, keywords: '图库 图片 默认目录 查看器 工具条 自动隐藏 滑动 切换' },
                 { id: 'music', title: '音乐', subtitle: '下载目录与音源', icon: musicIcon, keywords: '音乐 下载 目录 音源 网易云 歌曲海' },
                 { id: 'transfer', title: '文件快传', subtitle: '局域网共享与网页', icon: transferIcon, keywords: '快传 局域网 共享 目录 端口 网页 上传 下载' },
-                { id: 'webui', title: 'WebUI', subtitle: '局域网网页版应用', icon: browserIcon, keywords: 'webui 网页 局域网 7890 ai 对话' },
-                { id: 'input', title: '输入', subtitle: '键盘与输入法', icon: keyboardIcon, keywords: '输入 键盘 系统 自带 拼音 中文 英文' },
+                { id: 'webui', title: 'WebUI', subtitle: '局域网网页版应用', icon: webuiIcon, keywords: 'webui 网页 局域网 7890 ai 对话' },
+                { id: 'input', title: '输入', subtitle: '键盘与词库', icon: keyboardIcon, keywords: '输入 键盘 系统 自带 拼音 中文 英文 词库 导入' },
                 { id: 'storage', title: '存储', subtitle: '缓存与清理', icon: storageIcon, keywords: '存储 清理 缓存 空间 删除' },
                 { id: 'update', title: '软件更新', subtitle: '版本与安装包', icon: updateIcon, keywords: '更新 版本 软件 检查 安装包 github 升级' },
                 { id: 'about', title: '关于', subtitle: 'Pentool 与致谢', icon: aboutIcon, keywords: '关于 版本 致谢 开源 pentool 鸣谢' },
@@ -134,10 +134,12 @@ const appSettings = defineComponent({
         this.refreshPasswordState();
         this.refreshSettings();
         this.loadDeviceInfo();
+        this.refreshDictStatus();
     },
 
     onShow() {
         this.refreshSettings();
+        this.refreshDictStatus();
     },
 
     methods: {
@@ -422,13 +424,50 @@ const appSettings = defineComponent({
             });
         },
 
-        bgFor(id: string): string {
-            const map: Record<string, string> = {
-                info: '#1677ff', appearance: '#ff9500', security: '#e0554d', ai: '#7c3aed',
-                gallery: '#ff9500', music: '#e0554d', transfer: '#1677ff', webui: '#34c759',
-                input: '#5856d6', storage: '#ff2d55', update: '#ff9500', about: '#5856d6'
-            };
-            return map[id] || '#4f378b';
+        async refreshDictStatus() {
+            try {
+                const status = await getDictStatus();
+                this.dictReady = !!status.ready;
+                if (status.ready) {
+                    this.dictStatusText = status.source
+                        ? `已就绪：${status.source}`
+                        : '已就绪';
+                } else if (status.building) {
+                    this.dictStatusText = '正在构建词库索引…';
+                } else if (status.source) {
+                    this.dictStatusText = `检测到词库 ${status.source}，尚未构建索引`;
+                } else {
+                    this.dictStatusText = `未导入词库，请放入 ${DICT_DIR} 或点击导入`;
+                }
+            } catch {
+                this.dictStatusText = `未导入词库，请放入 ${DICT_DIR}`;
+            }
+            this.$forceUpdate();
+        },
+
+        importDict() {
+            openSystemInput(
+                () => '',
+                async (value) => {
+                    const source = value.trim();
+                    if (!source) { return; }
+                    try {
+                        const result = await importUserDict(source);
+                        if (result.ok) {
+                            showSuccess(`词库已导入：${result.name}`);
+                            await this.refreshDictStatus();
+                        } else {
+                            showError(result.error || '导入失败');
+                        }
+                    } catch (e) {
+                        showError(`导入失败: ${e}`);
+                    }
+                },
+                (value) => {
+                    if (!value.trim()) { return '请输入词库文件路径'; }
+                    if (!value.trim().startsWith('/')) { return '请输入绝对路径'; }
+                }
+            );
         },
 
         openWebUI() {

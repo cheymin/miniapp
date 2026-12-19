@@ -50,11 +50,11 @@
                 </scroller>
 
                 <div class="side-buttons">
+                    <text @click="openSettings" class="square-btn">设</text>
                     <text @click="openHistory"
                         :class="'square-btn' + (isStreaming ? ' square-btn-disabled' : '')">历</text>
                     <text @click="openMessageNavigation"
                         :class="'square-btn' + (isStreaming ? ' square-btn-disabled' : '')">导</text>
-                    <text @click="scrollToBottom" class="square-btn">底</text>
                 </div>
             </div>
 

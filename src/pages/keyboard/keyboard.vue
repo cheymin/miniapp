@@ -97,9 +97,9 @@
             <text class="close-icon" :class="darkTheme ? 't-dark-close-icon' : ''">×</text>
           </div>
         </div>
-        <div class="rime-status-box" :class="darkTheme ? 't-dark-cand' : ''" v-else-if="isChineseLayout && rimeEngineState !== 'ready'">
-          <text class="rime-status-text" :class="darkTheme ? 't-dark-rime-text' : ''">{{ rimeStatusText }}</text>
-          <div v-if="rimeEngineState === 'error'" class="rime-retry" @click="retryRime"><text class="rime-retry-text">重试</text></div>
+        <div class="rime-status-box" :class="darkTheme ? 't-dark-cand' : ''" v-else-if="isChineseLayout && !dictReady">
+          <text class="rime-status-text" :class="darkTheme ? 't-dark-rime-text' : ''">{{ dictBuilding ? '正在构建词库索引…' : ('未导入词库：请把词库文件（单字 8105.dict.yaml + 词组 base.dict.yaml，或 .txt）推送到 ' + dictDir + ' 后重试') }}</text>
+          <div class="rime-retry" @click="retryDict"><text class="rime-retry-text">重试</text></div>
         </div>
       </div>
 
@@ -325,7 +325,7 @@
 <script>
 
 import { submitKeyboardResult } from '../../utils/keyboard';
-import { lookupPinyin, lookupT9 } from '../../utils/pinyinDict';
+import { DICT_DIR, ensureDictIndex, getDictStatus, lookupPinyinAsync, lookupT9Async } from '../../utils/pinyinDict';
 
 const T9_KEYS = [
   {char: 'a', num: '2', main: 'ABC'}, {char: 'd', num: '3', main: 'DEF'},
@@ -421,6 +421,12 @@ export default {
       dictDownloading: false,
       dictProgress: 0,
       dictProgressLabel: '',
+      dictReady: false,
+      dictBuilding: false,
+      dictSource: '',
+      dictHint: '',
+      dictDir: DICT_DIR,
+      dictSeq: 0,
       _charTapped: false,
       _lastTouchKey: '',
       _lastTouchAt: 0,
@@ -496,6 +502,7 @@ export default {
     this.maxlength = Number(options.maxlength) > 0 ? Number(options.maxlength) : 2048;
     this.cursorIdx = this.content.length;
     this.cursorVisible = true;
+    this.refreshDict();
   },
   beforeUnmount() {
     if (!this.finished) {
@@ -632,11 +639,39 @@ export default {
       }
       this.updateCandidates();
     },
-    updateCandidates() {
+    async refreshDict() {
+      const status = await getDictStatus();
+      this.dictReady = !!status.ready;
+      this.dictBuilding = !!status.building;
+      this.dictSource = status.source || '';
+      this.dictHint = status.message || '';
+      if (status.source && !status.ready && !status.building) {
+        this.dictBuilding = true;
+        this.$forceUpdate();
+        const built = await ensureDictIndex();
+        this.dictReady = !!built.ready;
+        this.dictBuilding = !!built.building;
+        this.dictSource = built.source || this.dictSource;
+        this.dictHint = built.message || '';
+      }
+      this.$forceUpdate();
+    },
+    retryDict() {
+      this.dictReady = false;
+      this.dictBuilding = false;
+      this.dictHint = '';
+      this.$forceUpdate();
+      this.refreshDict();
+    },
+    async updateCandidates() {
       if (!this.pinyinBuffer) { this.candidateList = []; return; }
-      const raw = this.currentLayout === '9'
-        ? lookupT9(this.pinyinBuffer, 40)
-        : lookupPinyin(this.pinyinBuffer, 40);
+      const seq = ++this.dictSeq;
+      const buffer = this.pinyinBuffer;
+      const layout = this.currentLayout;
+      const raw = layout === '9'
+        ? await lookupT9Async(buffer, 40)
+        : await lookupPinyinAsync(buffer, 40);
+      if (seq !== this.dictSeq || buffer !== this.pinyinBuffer) { return; }
       const list = [];
       const seen = {};
       for (let i = 0; i < raw.length; i++) {
@@ -647,7 +682,7 @@ export default {
           word: item.text,
           source: 'local',
           rimeIndex: i,
-          consumeLength: item.consume || this.pinyinBuffer.length,
+          consumeLength: item.consume || buffer.length,
           rank: 100 - i
         });
       }
@@ -936,8 +971,8 @@ export default {
 .candidate-word { height: 26.4px; padding-left: 8.4px; padding-right: 8.4px; background-color: #ffffff; border-radius: 8.4px; margin-right: 2.4px; justify-content: center; align-items: center; } /* 高度与 .top-bar-container 一致：候选气泡吃满整栏，同 tab-item */
 .candidate-text { color: #000000; font-size: 10.2px; }
 .close-candidate { width: 24px; justify-content: center; align-items: center; background-color: #d1d4db; height: 100%; }
-.rime-status-box { position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 100; flex-direction: row; align-items: center; justify-content: center; background-color: #d1d4db; }
-.rime-status-text { color: #3c3c43; font-size: 8.4px; }
+.rime-status-box { position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 100; flex-direction: row; align-items: center; justify-content: center; background-color: #2d2d2d; padding-left: 8px; padding-right: 8px; }
+.rime-status-text { color: #f3f4f6; font-size: 8.4px; }
 .rime-retry { margin-left: 7.2px; padding-left: 7.2px; padding-right: 7.2px; height: 16.8px; border-radius: 8.4px; align-items: center; justify-content: center; background-color: #004a77; }
 .rime-retry-text { color: #c2e7ff; font-size: 7.8px; }
 .close-icon { color: #3c3c43; font-size: 12px; }

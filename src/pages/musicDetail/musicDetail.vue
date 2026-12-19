@@ -2,15 +2,17 @@
     <div>
         <div class="container md">
             <div class="md-top">
-                <text class="md-back" @click="goBack">返回</text>
+                <text class="md-back" @click="goBack">‹ 返回</text>
                 <text class="md-title">歌曲详情</text>
                 <text class="md-source">{{ sourceLabel }} · {{ durationText }}</text>
             </div>
 
             <div class="md-body">
-                <image v-if="picUrl" class="md-cover" :src="picUrl" resize="cover" />
-                <div v-else class="md-cover md-cover-empty">
-                    <text class="md-cover-text">♪</text>
+                <div class="md-cover-wrap">
+                    <image v-if="picUrl" class="md-cover" :src="picUrl" resize="cover" />
+                    <div v-else class="md-cover md-cover-empty">
+                        <text class="md-cover-text">♪</text>
+                    </div>
                 </div>
 
                 <div class="md-info">
@@ -23,14 +25,19 @@
                         </div>
                         <text class="md-progress-text" lines="1">{{ progressText }}</text>
                     </div>
+                    <text v-else class="md-hint" lines="1">{{ status || '在线播放 · 支持下载到本地' }}</text>
 
                     <div class="md-actions">
-                        <text class="md-play" @click="openPlayer">播放</text>
-                        <text :class="'md-download' + (downloading ? ' md-download-busy' : '')"
-                            @click="download">{{ downloading ? '下载中…' : '下载' }}</text>
-                        <text class="md-status" lines="1">{{ status || '支持在线播放与下载' }}</text>
+                        <div class="md-play" @click="openPlayer">
+                            <text class="md-play-icon">▶</text>
+                            <text class="md-play-text">播放</text>
+                        </div>
+                        <div :class="'md-download' + (downloading ? ' md-download-busy' : '')" @click="download">
+                            <text class="md-download-icon">↓</text>
+                            <text class="md-download-text">{{ downloading ? '下载中' : '下载' }}</text>
+                        </div>
                     </div>
-                    <text v-if="downloadedPath" class="md-path" lines="1">{{ downloadedPath }}</text>
+                    <text v-if="downloadedPath" class="md-path" lines="1">已保存：{{ downloadedPath }}</text>
                 </div>
             </div>
         </div>

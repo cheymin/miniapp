@@ -19,9 +19,10 @@
     "editor": "pages/editor/editor.vue",
     "keyboard": "pages/keyboard/keyboard.vue",
     "transfer": "pages/transfer/transfer.vue",
-    "browser": "pages/browser/browser.vue",
     "update": "pages/update/update.vue",
-    "webui": "pages/webui/webui.vue"
+    "webui": "pages/webui/webui.vue",
+    "memos": "pages/memos/memos.vue",
+    "openwebui": "pages/openwebui/openwebui.vue"
   },
   "options": {
     "style": {

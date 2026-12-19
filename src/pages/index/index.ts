@@ -36,6 +36,8 @@ import updateIcon from '../../../images/desktop_loli/refresh.png';
 import settingsIcon from '../../../images/desktop_loli/settings1.png';
 import lockIcon from '../../../images/home/lock.png';
 import webuiIcon from '../../../images/home/webui.png';
+import memoIcon from '../../../images/files/files_ic2_book.png';
+import openwebuiIcon from '../../../images/desktop_loli/browser1.png';
 import defaultBg from '../../../images/desktop/loli_bg.png';
 import appIcon from '../../../app_icon.png';
 import playIcon from '../../../images/play/bf.png';
@@ -139,6 +141,8 @@ const index = defineComponent({
                 { key: 'terminal', name: '终端', icon: terminalIcon },
                 { key: 'transfer', name: '快传', icon: transferIcon },
                 { key: 'appsManage', name: '应用', icon: appsIcon },
+                { key: 'memos', name: 'Memos', icon: memoIcon },
+                { key: 'openwebui', name: 'OpenWebUI', icon: openwebuiIcon },
                 { key: 'update', name: '更新', icon: updateIcon },
                 { key: 'settings', name: '设置', icon: settingsIcon },
                 { key: 'webui', name: 'WebUI', icon: webuiIcon },
@@ -218,6 +222,8 @@ const index = defineComponent({
             list.push(
                 { title: '设备状态', desc: this.statusDesc, time: this.batteryLabel, icon: 'P', color: '#4f378b', app: 'appSettings' },
                 { title: 'AI 助手', desc: '对话、模型与 API 设置', time: 'AI', icon: 'A', color: '#1677ff', app: 'ai' },
+                { title: 'Memos', desc: '离线记录与上游同步', time: '笔记', icon: 'M', color: '#31c27c', app: 'memos' },
+                { title: 'OpenWebUI', desc: '连接上游实例进行 AI 对话', time: 'AI', icon: 'O', color: '#7c3aed', app: 'openwebui' },
                 { title: 'WebUI', desc: '局域网网页版 Pentool', time: '7890', icon: 'W', color: '#34c759', app: 'webui' },
                 { title: '文件快传', desc: '局域网共享与上传下载', time: '快传', icon: 'F', color: '#ff9500', app: 'transfer' },
             );
@@ -1156,6 +1162,12 @@ const index = defineComponent({
                 case 'webui':
                     $falcon.navTo('webui', {});
                     break;
+                case 'memos':
+                    $falcon.navTo('memos', {});
+                    break;
+                case 'openwebui':
+                    $falcon.navTo('openwebui', {});
+                    break;
                 case 'ai':
                     $falcon.navTo('ai', {});
                     break;
@@ -1170,9 +1182,6 @@ const index = defineComponent({
                     break;
                 case 'video':
                     this.openVideoPlayer();
-                    break;
-                case 'browser':
-                    $falcon.navTo('browser', {});
                     break;
                 case 'terminal':
                     $falcon.navTo('terminal', {});

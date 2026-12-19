@@ -69,6 +69,7 @@
               </div>
             </div>
           </scroller>
+          <text v-if="!candidates.length" class="candidate-hint">未导入词库：请推送到 {{ dictDir }}</text>
           <div class="close-candidate" @click="resetPinyinState()">
             <text class="close-icon">x</text>
           </div>
@@ -318,7 +319,7 @@
 <script>
 
 import { Shell } from 'langningchen';
-import { lookupPinyin, lookupT9 } from '../../utils/pinyinDict';
+import { DICT_DIR, ensureDictIndex, getDictStatus, lookupPinyinAsync, lookupT9Async } from '../../utils/pinyinDict';
 import { openSystemInput } from '../../utils/systemInput';
 
 const bridgeShell = {
@@ -595,6 +596,8 @@ export default {
       currentLayout: 'en',
       pinyinBuffer: '',
       candidateList: [],
+      dictDir: DICT_DIR,
+      dictReady: false,
       tabs: [
         { id: 'en', name: '英' },
         { id: 'cn', name: '中' },
@@ -659,6 +662,13 @@ export default {
     self.buf = new TermBuffer(function (line) { self.addScrollback(line); });
     self.refreshScreen();
     setTimeout(function () { self.initShell(); }, 300);
+    getDictStatus().then(function (status) {
+      self.dictReady = !!(status && status.ready);
+      if (status && status.source && !status.ready && !status.building) {
+        ensureDictIndex().then(function (built) { self.dictReady = !!(built && built.ready); self.$forceUpdate(); }).catch(function () {});
+      }
+      self.$forceUpdate();
+    }).catch(function () {});
   },
   onShow() {
     if (this.ptyRunning) {
@@ -1147,28 +1157,11 @@ export default {
       return list.slice(0, 30);
     },
     buildSystemCandidates(buffer) {
-      var query = this.normalizePinyinInput(buffer, this.currentLayout === '9');
-      if (!query) return [];
-      var raw = this.currentLayout === '9' ? lookupT9(query, 40) : lookupPinyin(query, 40);
-      var list = [];
-      for (var i = 0; i < raw.length; i++) {
-        var item = raw[i];
-        if (!item || !item.text) continue;
-        list.push({
-          word: item.text,
-          source: 'system',
-          order: i,
-          rank: (item.consume || query.length) * 100 + Math.max(0, 60 - i),
-          consumeLength: item.consume || query.length
-        });
-      }
-      list.sort(function (a, b) { return b.rank - a.rank; });
-      return list.slice(0, 60);
+      return [];
     },
     updateCandidates() {
       if (!this.pinyinBuffer) { this.candidateList = []; return; }
-      // 60ms 尾沿防抖：每键的候选合并（用户词典全扫 + O(N) 前缀同步查词）
-      // 在 JS 线程开销很大，快速连按只算最后一次，能力不变
+      // 60ms 尾沿防抖：每键的候选合并与外部词库查询只算最后一次
       var self = this;
       if (this._candTimer) clearTimeout(this._candTimer);
       this._candTimer = setTimeout(function () {
@@ -1177,17 +1170,41 @@ export default {
       }, 60);
     },
     doUpdateCandidates() {
-      var merged = [];
-      var seen = {};
-      var all = this.buildUserCandidates(this.pinyinBuffer).concat(this.buildSystemCandidates(this.pinyinBuffer));
-      all.sort(function (a, b) { return b.rank - a.rank; });
-      for (var i = 0; i < all.length; i++) {
-        var item = all[i];
-        if (!item || seen[item.word]) continue;
-        seen[item.word] = true;
-        merged.push(item);
-      }
-      this.candidateList = merged;
+      var self = this;
+      var buffer = this.pinyinBuffer;
+      if (!buffer) { this.candidateList = []; return; }
+      var query = this.normalizePinyinInput(buffer, this.currentLayout === '9');
+      if (!query) { this.candidateList = []; return; }
+      var seq = (this._dictSeq || 0) + 1;
+      this._dictSeq = seq;
+      var lookup = this.currentLayout === '9' ? lookupT9Async(query, 40) : lookupPinyinAsync(query, 40);
+      lookup.then(function (raw) {
+        if (seq !== self._dictSeq || buffer !== self.pinyinBuffer) return;
+        var list = [];
+        for (var i = 0; i < raw.length; i++) {
+          var item = raw[i];
+          if (!item || !item.text) continue;
+          list.push({
+            word: item.text,
+            source: 'system',
+            order: i,
+            rank: (item.consume || query.length) * 100 + Math.max(0, 60 - i),
+            consumeLength: item.consume || query.length
+          });
+        }
+        var merged = [];
+        var seen = {};
+        var all = self.buildUserCandidates(buffer).concat(list);
+        all.sort(function (a, b) { return b.rank - a.rank; });
+        for (var j = 0; j < all.length; j++) {
+          var cand = all[j];
+          if (!cand || seen[cand.word]) continue;
+          seen[cand.word] = true;
+          merged.push(cand);
+        }
+        self.candidateList = merged;
+        self.$forceUpdate();
+      }).catch(function () {});
     },
     charToT9Digit(c) {
       if (['a','b','c'].indexOf(c) >= 0) return '2';
@@ -1613,6 +1630,7 @@ export default {
 .candidate-inner { flex-direction: row; align-items: center; padding-left: 3px; padding-right: 3px; height: 100%; }
 .candidate-word { padding-top: 3px; padding-bottom: 3px; padding-left: 8.4px; padding-right: 8.4px; background-color: #3e3e3e; border-radius: 2.4px; margin-right: 4.8px; border-width: 1px; border-color: #4d4d4d; justify-content: center; align-items: center; }
 .candidate-text { color: #ffffff; font-size: 9.6px; }
+.candidate-hint { flex: 1; color: #ffd479; font-size: 8.4px; padding-left: 6px; }
 .close-candidate { width: 24px; justify-content: center; align-items: center; background-color: #2a2a2a; border-left-width: 1px; border-left-color: #333333; height: 100%; }
 .close-icon { color: #aaaaaa; font-size: 12px; }
 .keys-container { flex: 1; padding: 1px; flex-direction: column; }

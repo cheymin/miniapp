@@ -275,6 +275,11 @@ const ai = defineComponent({
             );
         },
 
+        openSettings() {
+            if (this.isStreaming) return;
+            $falcon.navTo('aiSettings', {});
+        },
+
         openHistory() {
             if (this.isStreaming) return;
             $falcon.navTo('aiHistory', {});

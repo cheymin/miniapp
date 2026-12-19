@@ -1,9 +1,9 @@
-// 歌曲详情：左侧封面，右侧信息、播放器与下载进度。
+// 歌曲详情：QQ 音乐风格深色卡片，绿色播放胶囊 + 描边下载按钮 + 细进度条。
 @import url('../../styles/section.less');
 
 .md {
-    background-color: #08070f;
-    padding: 4px 8px;
+    background-color: #0c0d12;
+    padding: 4px 10px;
     display: flex;
     flex-direction: column;
 }
@@ -20,39 +20,47 @@
     margin-right: 8px;
     padding: 0 8px;
     line-height: 18px;
-    font-size: 10px;
-    color: #aab3e0;
-    background-color: #171a2b;
+    font-size: 9px;
+    color: #d0bcff;
+    background-color: #1c1c22;
     border-radius: 9px;
 }
 
 .md-title {
-    font-size: 13px;
+    font-size: 12px;
     font-weight: bold;
-    color: #ffffff;
+    color: #f5f5f7;
 }
 
 .md-source {
     flex: 1;
     text-align: right;
-    font-size: 9px;
+    font-size: 8px;
     color: #6b7088;
 }
 
 .md-body {
     flex: 1;
-    margin-top: 3px;
+    margin-top: 4px;
     display: flex;
     flex-direction: row;
     align-items: center;
 }
 
+.md-cover-wrap {
+    width: 112px;
+    height: 112px;
+    margin-right: 14px;
+    padding: 2px;
+    border-radius: 18px;
+    background-color: #1a1b22;
+}
+
 .md-cover {
-    width: 104px;
-    height: 104px;
-    margin-right: 12px;
-    border-radius: 10px;
-    background-color: #171a2b;
+    width: 108px;
+    height: 108px;
+    border-radius: 16px;
+    background-color: #171820;
 }
 
 .md-cover-empty {
@@ -62,7 +70,7 @@
 }
 
 .md-cover-text {
-    font-size: 34px;
+    font-size: 38px;
     color: #3d4460;
 }
 
@@ -74,153 +82,122 @@
 }
 
 .md-name {
-    font-size: 14px;
+    font-size: 16px;
     font-weight: bold;
     color: #ffffff;
 }
 
 .md-meta {
-    margin-top: 1px;
-    font-size: 9px;
-    color: #8f96b8;
-}
-
-.md-player-row {
-    margin-top: 4px;
-    height: 26px;
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-}
-
-.md-play-btn {
-    width: 56px;
-    height: 24px;
-    line-height: 24px;
-    text-align: center;
-    font-size: 11px;
-    font-weight: bold;
-    color: #04120a;
-    background-color: #57d695;
-    border-radius: 12px;
-}
-
-.md-play-btn-active {
-    color: #ffffff;
-    background-color: #4b4bd0;
-}
-
-.md-seek {
-    width: 36px;
-    height: 22px;
-    margin-left: 4px;
-    line-height: 22px;
-    text-align: center;
-    font-size: 9px;
-    color: #c7cceb;
-    background-color: #1b1f30;
-    border-radius: 8px;
-}
-
-.md-play-time {
-    flex: 1;
-    text-align: right;
-    font-size: 9px;
-    color: #8f96b8;
-}
-
-.md-play-track {
-    height: 5px;
-    margin-top: 3px;
-    overflow: hidden;
-    background-color: rgba(255, 255, 255, 0.12);
-    border-radius: 3px;
-}
-
-.md-play-fill {
-    height: 5px;
-    background-color: #57d695;
-    border-radius: 3px;
-}
-
-.md-play-error {
     margin-top: 2px;
-    font-size: 8px;
-    color: #ff8f8f;
+    font-size: 9px;
+    color: #8f96b8;
+}
+
+.md-hint {
+    margin-top: 7px;
+    font-size: 9px;
+    color: #7b819a;
 }
 
 .md-progress {
-    margin-top: 3px;
+    margin-top: 7px;
     display: flex;
     flex-direction: column;
 }
 
 .md-progress-track {
-    height: 5px;
+    height: 4px;
     overflow: hidden;
     background-color: rgba(255, 255, 255, 0.12);
-    border-radius: 3px;
+    border-radius: 2px;
 }
 
 .md-progress-fill {
-    height: 5px;
-    background-color: #38bdf8;
-    border-radius: 3px;
+    height: 4px;
+    background-color: #31c27c;
+    border-radius: 2px;
 }
 
 .md-progress-text {
-    margin-top: 1px;
+    margin-top: 2px;
     font-size: 8px;
-    color: #7b8098;
+    color: #7b819a;
 }
 
 .md-actions {
     height: 30px;
-    margin-top: 6px;
+    margin-top: 8px;
     display: flex;
     flex-direction: row;
     align-items: center;
 }
 
 .md-play {
-    width: 70px;
-    height: 26px;
-    margin-right: 6px;
-    line-height: 26px;
-    text-align: center;
+    height: 28px;
+    margin-right: 8px;
+    padding: 0 14px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    background-color: #31c27c;
+    border-radius: 14px;
+}
+
+.md-play:active {
+    opacity: 0.8;
+}
+
+.md-play-icon {
+    margin-right: 5px;
+    font-size: 9px;
+    color: #04210f;
+}
+
+.md-play-text {
     font-size: 11px;
     font-weight: bold;
-    color: #04120a;
-    background-color: #57d695;
-    border-radius: 9px;
+    color: #04210f;
 }
 
 .md-download {
-    width: 70px;
-    height: 24px;
-    line-height: 24px;
-    text-align: center;
-    font-size: 11px;
-    font-weight: bold;
-    color: #ffffff;
-    background-color: #4b4bd0;
-    border-radius: 8px;
+    height: 28px;
+    padding: 0 12px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    border-width: 1px;
+    border-color: #31c27c;
+    border-radius: 14px;
+    background-color: rgba(49, 194, 124, 0.08);
+}
+
+.md-download:active {
+    background-color: rgba(49, 194, 124, 0.18);
 }
 
 .md-download-busy {
-    color: #8f96b8;
-    background-color: #1c2032;
+    border-color: #3a4152;
+    background-color: #1a1c24;
 }
 
-.md-status {
-    flex: 1;
-    margin-left: 8px;
-    font-size: 9px;
-    color: #57d695;
+.md-download-icon {
+    margin-right: 4px;
+    font-size: 10px;
+    color: #31c27c;
+}
+
+.md-download-text {
+    font-size: 10px;
+    color: #31c27c;
+}
+
+.md-download-busy .md-download-icon,
+.md-download-busy .md-download-text {
+    color: #8f96b8;
 }
 
 .md-path {
-    margin-top: 1px;
+    margin-top: 3px;
     font-size: 8px;
-    color: #6b7088;
+    color: #555b72;
 }
