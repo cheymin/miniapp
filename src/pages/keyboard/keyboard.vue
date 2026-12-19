@@ -435,6 +435,10 @@ export default {
       _lastTouchKey: '',
       _lastTouchAt: 0,
       _lastCandAt: 0,
+      // 设备上的 click 会在 touchend 之后延迟几百毫秒才派发；
+      // 一旦确认这台设备会派发 touch 事件，click 一律忽略，只保留触摸这一条输入路径，
+      // 否则按键/候选词会被插入两次（打一个「我」出来两个「我」）。
+      _touchDevice: false,
       _candTimer: null
     };
   },
@@ -731,11 +735,13 @@ export default {
       this.insert('\n');
     },
     onCandidateTouch(event, candidate) {
+      this._touchDevice = true;
       if (event !== 'up') return;
       this._lastCandAt = Date.now();
       this.selectCandidate(candidate);
     },
     onCandidateTap(event, candidate) {
+      if (this._touchDevice) return;
       if (Date.now() - this._lastCandAt < 400) return;
       this.selectCandidate(candidate);
     },
@@ -743,6 +749,7 @@ export default {
     // ===== 虚拟按键 =====
     isKeyPressed() { return false; },
     onVirtualKeyTouch(event, key, label, action, payload) {
+      this._touchDevice = true;
       if (event !== 'down') return;
       const now = Date.now();
       if (this._lastTouchKey === key && now - this._lastTouchAt < 250) return;
@@ -751,6 +758,8 @@ export default {
       this.dispatchVirtualKey(action, payload);
     },
     onVirtualKeyClick(key, action, payload) {
+      // 触摸设备只认 touchstart，避免延迟到达的 click 造成重复输入
+      if (this._touchDevice) return;
       const now = Date.now();
       if (this._lastTouchKey === key && now - this._lastTouchAt < 400) return;
       this.dispatchVirtualKey(action, payload);

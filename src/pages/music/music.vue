@@ -2,34 +2,43 @@
     <div>
         <div class="container music">
             <div class="mu-top">
-                <text class="mu-btn" @click="goBack">返回</text>
-                <text class="mu-title">音乐</text>
-                <text class="mu-sub">{{ listTitle }}</text>
-                <text class="mu-btn" @click="search">搜索</text>
-                <text class="mu-btn" @click="refresh">刷新</text>
+                <div class="mu-pill" @click="goBack">
+                    <text class="mu-pill-icon">‹</text>
+                </div>
+                <div class="mu-head">
+                    <text class="mu-title">音乐</text>
+                    <text class="mu-sub">{{ listTitle }} · {{ songs.length }} 首</text>
+                </div>
+                <div class="mu-pill mu-pill-wide" @click="refresh">
+                    <text class="mu-pill-text">刷新</text>
+                </div>
+                <div class="mu-pill mu-pill-accent" @click="search">
+                    <text class="mu-pill-text mu-pill-text-accent">搜索</text>
+                </div>
             </div>
 
-            <div class="mu-sources">
-                <text class="mu-source-label">音源</text>
-                <text :class="'mu-source' + (source === 'netease' ? ' mu-source-active' : '')"
-                    @click="switchSource('netease')">网易云</text>
-                <text :class="'mu-source' + (source === 'gqh' ? ' mu-source-active' : '')"
-                    @click="switchSource('gqh')">歌曲海</text>
-                <text class="mu-source-tip">点击歌曲进入详情下载</text>
+            <div class="mu-chips">
+                <div class="mu-chip" :class="{ 'mu-chip-on': source === 'netease' }" @click="switchSource('netease')">
+                    <text class="mu-chip-text" :class="{ 'mu-chip-text-on': source === 'netease' }">网易云</text>
+                </div>
+                <div class="mu-chip" :class="{ 'mu-chip-on': source === 'gqh' }" @click="switchSource('gqh')">
+                    <text class="mu-chip-text" :class="{ 'mu-chip-text-on': source === 'gqh' }">歌曲海</text>
+                </div>
+                <text class="mu-chips-tip">点卡片进入详情</text>
             </div>
 
             <scroller class="mu-list" scroll-direction="vertical">
                 <div v-for="(item, index) in songs" :key="item.id + ':' + index"
-                    class="mu-row" @click="openSong(index)">
-                    <text class="mu-index">{{ index + 1 }}</text>
+                    class="mu-card" @click="openSong(index)">
+                    <text class="mu-order">{{ index + 1 }}</text>
                     <image v-if="picOf(item)" class="mu-cover" :src="picOf(item)"
-                        :style="{ width: '24px', height: '24px' }" resize="cover" />
+                        :style="{ width: '30px', height: '30px' }" resize="cover" />
                     <div v-else class="mu-cover mu-cover-empty">
                         <text class="mu-cover-text">♪</text>
                     </div>
                     <div class="mu-main">
-                        <text class="mu-name">{{ item.name }}</text>
-                        <text class="mu-artist">{{ item.artist || '未知歌手' }}</text>
+                        <text class="mu-name" lines="1">{{ item.name }}</text>
+                        <text class="mu-artist" lines="1">{{ item.artist || '未知歌手' }}</text>
                     </div>
                     <text class="mu-dur">{{ formatTime(item.duration) }}</text>
                 </div>

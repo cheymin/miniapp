@@ -1,7 +1,9 @@
 // 桌面播控与播放器页共享的播放状态/缓存/歌词工具。
 
-import { exec, readText, shellQuote, statPath, writeText } from './nativeShell';
+import { exec, readText, statPath, writeText } from './nativeShell';
 import { withTimeout } from './async';
+import { runDownload } from './downloader';
+import type { DownloadProgress } from './downloader';
 import { parseLyric, songDownloadUrl, songLyric } from './musicApi';
 import type { LyricLine, Song } from './musicApi';
 
@@ -146,7 +148,8 @@ export function detectAudioExt(url: string): string {
 export async function ensureLocalAudio(
     song: Song,
     existingUrl?: string,
-    existingPath?: string
+    existingPath?: string,
+    onProgress?: (progress: DownloadProgress) => void
 ): Promise<{ url: string; localPath: string }> {
     if (existingPath) {
         try {
@@ -166,23 +169,15 @@ export async function ensureLocalAudio(
     const ext = detectAudioExt(url);
     const local = `/tmp/cheymin-music-play/current-${Date.now()}.${ext}`;
     await exec('mkdir -p /tmp/cheymin-music-play');
-    const meta = await withTimeout(
-        exec(
-            `curl -s -k -L --connect-timeout 15 --max-time 180 ` +
-            `-A 'Mozilla/5.0 (Linux; armv7l)' ` +
-            `-o ${shellQuote(local)} -w '%{http_code} %{content_type}' ${shellQuote(url)}`
-        ),
-        190000,
-        ''
-    );
-    const parts = String(meta || '').trim().split(/\s+/);
-    const httpCode = Number(parts[0]) || 0;
-    const contentType = (parts[1] || '').toLowerCase();
-    const info = await statPath(local);
-    if (!meta || httpCode >= 400 || !info || info.dir || info.size <= 0 ||
-        contentType.indexOf('json') >= 0 || contentType.indexOf('html') >= 0) {
-        await exec(`rm -f ${shellQuote(local)} 2>/dev/null; true`).catch(() => undefined);
-        throw new Error('音频源返回异常，无法播放');
+    const result = await runDownload({
+        url,
+        target: local,
+        timeoutSec: 240,
+        userAgent: 'Mozilla/5.0 (Linux; armv7l)',
+        onProgress,
+    });
+    if (!result.ok) {
+        throw new Error(result.error || '音频源返回异常，无法播放');
     }
     return { url, localPath: local };
 }

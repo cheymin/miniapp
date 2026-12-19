@@ -3,7 +3,7 @@
         <div class="container mp">
             <image v-if="picUrl" class="mp-bg" :src="picUrl"
                 :style="{ width: screenWidth + 'px', height: screenHeight + 'px' }" resize="cover" />
-            <div class="mp-bg-mask"></div>
+            <div class="mp-shade"></div>
 
             <div class="mp-left">
                 <div class="mp-cover-wrap">
@@ -12,20 +12,26 @@
                         <text class="mp-cover-note">♪</text>
                     </div>
                 </div>
-                <text class="mp-source">{{ sourceLabel }} · 原生音频</text>
             </div>
 
             <div class="mp-right">
                 <div class="mp-head">
-                    <text class="mp-back" @click="goBack">返回</text>
+                    <div class="mp-pill" @click="goBack">
+                        <text class="mp-pill-icon">‹</text>
+                    </div>
                     <text class="mp-now">正在播放</text>
                     <text class="mp-album" lines="1">{{ album || '未知专辑' }}</text>
                 </div>
+
                 <text class="mp-title" lines="1">{{ name }}</text>
                 <text class="mp-artist" lines="1">{{ artist || '未知歌手' }}</text>
-                <text class="mp-lyric" lines="1">{{ currentLyric || (sourceLabel + ' · 原生音频') }}</text>
 
-                <div class="mp-track-hit" @touchstart="onTrackStart" @touchmove="onTrackMove"
+                <div class="mp-lyric-box">
+                    <text class="mp-lyric" lines="1">{{ currentLyric || (playError || status || (sourceLabel + ' · 原生音频')) }}</text>
+                    <text class="mp-lyric-next" lines="1">{{ nextLyric }}</text>
+                </div>
+
+                <div class="mp-seek" @touchstart="onTrackStart" @touchmove="onTrackMove"
                     @touchend="onTrackEnd" @touchcancel="onTrackEnd">
                     <div class="mp-track">
                         <div class="mp-track-fill" :style="{ width: progressWidth }"></div>
@@ -37,14 +43,22 @@
                     <text class="mp-time">{{ totalText }}</text>
                 </div>
 
-                <div class="mp-controls">
-                    <text class="mp-side-btn" @click="seekBy(-10000)">-10s</text>
-                    <div class="mp-play-btn" @click="togglePlay">
+                <div class="mp-bar">
+                    <div class="mp-tbtn" @click="cycleMode">
+                        <text class="mp-tbtn-text">{{ modeText }}</text>
+                    </div>
+                    <div class="mp-ibtn" @click="playPrev">
+                        <text class="mp-ibtn-icon">‹‹</text>
+                    </div>
+                    <div class="mp-play" @click="togglePlay">
                         <image class="mp-play-icon" :src="playing ? pauseIcon : playIcon" resize="contain" />
                     </div>
-                    <text class="mp-side-btn" @click="seekBy(10000)">+10s</text>
-                    <text v-if="playError" class="mp-error" lines="1">{{ playError }}</text>
-                    <text v-else-if="status" class="mp-status" lines="1">{{ status }}</text>
+                    <div class="mp-ibtn" @click="playNext">
+                        <text class="mp-ibtn-icon">››</text>
+                    </div>
+                    <div class="mp-tbtn" @click="cycleSpeed">
+                        <text class="mp-tbtn-text">{{ speedText }}</text>
+                    </div>
                 </div>
             </div>
         </div>

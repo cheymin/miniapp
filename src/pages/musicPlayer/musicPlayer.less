@@ -1,8 +1,8 @@
-// 独立音乐播放器：Loli 风格暗色卡片 + 可拖动进度条。
+// 独立音乐播放器：PenMusic 风格（模糊封面底 + 左侧封面 + 右侧歌词/进度/胶囊控制条）。
 @import url('../../styles/section.less');
 
 .mp {
-    background-color: #080a0c;
+    background-color: #0f0f11;
     padding: 0;
     display: flex;
     flex-direction: row;
@@ -16,38 +16,36 @@
     opacity: 0.22;
 }
 
-.mp-bg-mask {
+.mp-shade {
     position: absolute;
     left: 0;
     top: 0;
     width: 100%;
     height: 100%;
-    background-color: rgba(8, 10, 12, 0.72);
+    background-color: rgba(10, 10, 12, 0.8);
 }
 
+/* ---------- 左侧封面 ---------- */
 .mp-left {
-    width: 142px;
+    width: 138px;
     height: 100%;
     display: flex;
-    flex-direction: column;
     align-items: center;
     justify-content: center;
     z-index: 2;
 }
 
 .mp-cover-wrap {
-    width: 112px;
-    height: 112px;
-    border-radius: 20px;
+    width: 118px;
+    height: 118px;
+    border-radius: 16px;
     background-color: #232428;
     overflow: hidden;
-    border-width: 1px;
-    border-color: #2a2a30;
 }
 
 .mp-cover {
-    width: 112px;
-    height: 112px;
+    width: 118px;
+    height: 118px;
 }
 
 .mp-cover-empty {
@@ -57,21 +55,15 @@
 }
 
 .mp-cover-note {
-    font-size: 42px;
-    color: #4b5480;
+    font-size: 40px;
+    color: #4fe0c4;
 }
 
-.mp-source {
-    margin-top: 6px;
-    font-size: 8px;
-    color: #8e918f;
-    letter-spacing: 1px;
-}
-
+/* ---------- 右侧 ---------- */
 .mp-right {
     flex: 1;
     height: 100%;
-    padding: 8px 14px 8px 0;
+    padding: 6px 10px 6px 0;
     display: flex;
     flex-direction: column;
     justify-content: center;
@@ -85,46 +77,72 @@
     align-items: center;
 }
 
-.mp-back {
-    height: 18px;
-    margin-right: 8px;
-    padding: 0 8px;
-    line-height: 18px;
-    font-size: 9px;
-    color: #a9c7e8;
-    background-color: #232428;
-    border-radius: 9px;
+.mp-pill {
+    width: 20px;
+    height: 20px;
+    margin-right: 7px;
+    border-radius: 10px;
+    background-color: #1a1b1f;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.mp-pill-icon {
+    font-size: 12px;
+    color: #ffffff;
 }
 
 .mp-now {
-    font-size: 10px;
-    color: #8e918f;
-    letter-spacing: 1px;
+    font-size: 8.5px;
+    color: #888890;
+    letter-spacing: 0.5px;
 }
 
 .mp-album {
     flex: 1;
     text-align: right;
-    font-size: 9px;
-    color: #6e6e73;
+    font-size: 8.5px;
+    color: #6b6b74;
 }
 
 .mp-title {
-    margin-top: 2px;
-    font-size: 20px;
+    margin-top: 1px;
+    font-size: 17px;
     font-weight: bold;
     color: #ffffff;
 }
 
 .mp-artist {
     margin-top: 1px;
-    font-size: 11px;
-    color: #a9afd0;
+    font-size: 9.5px;
+    color: #b9b9c0;
 }
 
-.mp-track-hit {
-    height: 24px;
-    margin-top: 4px;
+/* ---------- 歌词 ---------- */
+.mp-lyric-box {
+    height: 26px;
+    margin-top: 3px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+
+.mp-lyric {
+    font-size: 9.5px;
+    color: #4fe0c4;
+}
+
+.mp-lyric-next {
+    margin-top: 1px;
+    font-size: 8px;
+    color: #6b6b74;
+}
+
+/* ---------- 进度 ---------- */
+.mp-seek {
+    height: 12px;
+    margin-top: 2px;
     display: flex;
     flex-direction: column;
     justify-content: center;
@@ -132,30 +150,29 @@
 
 .mp-track {
     position: relative;
-    height: 6px;
-    background-color: rgba(255, 255, 255, 0.14);
+    height: 5px;
+    background-color: rgba(255, 255, 255, 0.12);
     border-radius: 3px;
 }
 
 .mp-track-fill {
-    height: 6px;
-    background-color: #d0bcff;
+    height: 5px;
+    background-color: #4fe0c4;
     border-radius: 3px;
 }
 
 .mp-track-thumb {
     position: absolute;
     top: -2px;
-    width: 10px;
-    height: 10px;
-    margin-left: -5px;
-    border-radius: 5px;
+    width: 9px;
+    height: 9px;
+    margin-left: -4.5px;
+    border-radius: 4.5px;
     background-color: #ffffff;
 }
 
 .mp-time-row {
-    height: 14px;
-    margin-top: -2px;
+    height: 11px;
     display: flex;
     flex-direction: row;
     align-items: center;
@@ -163,67 +180,63 @@
 }
 
 .mp-time {
-    font-size: 9px;
-    color: #8e918f;
+    font-size: 8px;
+    color: #888890;
 }
 
-.mp-controls {
-    height: 34px;
-    margin-top: 4px;
+/* ---------- 胶囊控制条 ---------- */
+.mp-bar {
+    height: 30px;
+    margin-top: 2px;
+    padding: 0 6px;
+    border-radius: 15px;
+    background-color: #1a1b1f;
     display: flex;
     flex-direction: row;
     align-items: center;
+    justify-content: space-between;
 }
 
-.mp-side-btn {
-    width: 48px;
-    height: 26px;
-    margin-right: 8px;
-    line-height: 26px;
-    text-align: center;
-    font-size: 10px;
-    color: #cfd5ff;
-    background-color: #1b1f30;
-    border-radius: 10px;
-}
-
-.mp-play-btn {
-    width: 38px;
-    height: 38px;
-    border-radius: 19px;
-    background-color: #d0bcff;
+.mp-tbtn {
+    min-width: 34px;
+    height: 22px;
+    padding: 0 8px;
+    border-radius: 11px;
+    background-color: #232428;
     display: flex;
     align-items: center;
     justify-content: center;
-    margin: 0 8px;
+}
+
+.mp-tbtn-text {
+    font-size: 8.5px;
+    color: #c9c9d0;
+}
+
+.mp-ibtn {
+    width: 34px;
+    height: 26px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.mp-ibtn-icon {
+    font-size: 13px;
+    color: #ffffff;
+}
+
+.mp-play {
+    width: 26px;
+    height: 26px;
+    border-radius: 13px;
+    background-color: #4fe0c4;
+    display: flex;
+    align-items: center;
+    justify-content: center;
 }
 
 .mp-play-icon {
-    width: 18px;
-    height: 18px;
-}
-
-.mp-play-btn-on {
-    color: #ffffff;
-    background-color: #5b6cff;
-}
-
-.mp-error {
-    flex: 1;
-    font-size: 9px;
-    color: #ff8f8f;
-}
-
-.mp-status {
-    flex: 1;
-    font-size: 9px;
-    color: #57d695;
-}
-
-.mp-lyric {
-    margin-top: 2px;
-    height: 16px;
-    line-height: 16px;
-    font-size: 10px;
-    color: #d0bcff;
+    width: 14px;
+    height: 14px;
 }

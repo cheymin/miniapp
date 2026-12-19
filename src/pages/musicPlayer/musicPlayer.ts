@@ -108,6 +108,22 @@ const musicPlayer = defineComponent({
             return line ? line.text : '';
         },
 
+        nextLyric(): string {
+            if (!this.lyrics.length) { return ''; }
+            const line = this.lyrics[this.lyricIndex + 1];
+            return line ? line.text : '';
+        },
+
+        modeText(): string {
+            if (this.playMode === 'loop') { return '循环'; }
+            if (this.playMode === 'single') { return '单曲'; }
+            return '顺序';
+        },
+
+        speedText(): string {
+            return `${this.speed}x`;
+        },
+
         song(): Song {
             return {
                 id: this.id,
@@ -132,45 +148,7 @@ const musicPlayer = defineComponent({
         this.pic = String(options.pic || '');
         this.duration = Number(options.duration) || 0;
         this.playDuration = this.duration > 0 ? Math.round(this.duration * 1000) : 0;
-        if (this.id) { this.loadLyrics(); }
-        if (!this.id) {
-            readMusicState().then((state) => {
-                if (!state.song) { return; }
-                this.id = state.song.id;
-                this.source = state.song.source;
-                this.name = state.song.name;
-                this.artist = state.song.artist;
-                this.album = state.song.album;
-                this.pic = state.song.pic;
-                this.duration = state.song.duration;
-                this.queue = state.queue;
-                this.queueIdx = state.queueIndex;
-                this.playMode = state.playMode;
-                this.speed = state.speed;
-                this.playLocalPath = state.localPath;
-                this.playUrl = state.url;
-                this.playPosition = state.position;
-                this.playDuration = state.duration || (this.duration > 0 ? Math.round(this.duration * 1000) : 0);
-                try {
-                    if (Player && Player.info) {
-                        const info = Player.info();
-                        if (info) {
-                            this.playing = !!info.playing;
-                            this.playPaused = !!info.paused;
-                            if (Number(info.position) > 0) { this.playPosition = Number(info.position); }
-                            if (Number(info.duration) > 0) { this.playDuration = Number(info.duration); }
-                        }
-                    }
-                } catch { /* 忽略 */ }
-                this.loadLyrics();
-                this.$forceUpdate();
-                if (this.playing || this.playPaused) { this.startTimer(); }
-            }).catch(() => undefined);
-            return;
-        }
-        setTimeout(() => {
-            this.startPlayback(false);
-        }, 120);
+        this.bootstrap();
     },
 
     unmounted() {
@@ -179,6 +157,77 @@ const musicPlayer = defineComponent({
     },
 
     methods: {
+        readPlayerInfo(): any {
+            try {
+                if (Player && Player.info) { return Player.info() || null; }
+            } catch {
+                // 忽略原生播控异常
+            }
+            return null;
+        },
+
+        applyStateSong(state: any) {
+            if (!state || !state.song) { return; }
+            this.id = state.song.id;
+            this.source = state.song.source;
+            this.name = state.song.name;
+            this.artist = state.song.artist;
+            this.album = state.song.album;
+            this.pic = state.song.pic;
+            this.duration = state.song.duration;
+            this.queue = state.queue.length ? state.queue : [state.song];
+            this.queueIdx = state.queueIndex;
+            this.playMode = state.playMode;
+            this.speed = state.speed;
+            this.playLocalPath = state.localPath;
+            this.playUrl = state.url;
+            this.playPosition = state.position;
+            this.playDuration = state.duration || (this.duration > 0 ? Math.round(this.duration * 1000) : 0);
+        },
+
+        async bootstrap() {
+            let state: any = null;
+            try {
+                state = await readMusicState();
+            } catch {
+                state = null;
+            }
+            const info = this.readPlayerInfo();
+            const livePlaying = !!info && (!!info.playing || !!info.paused);
+
+            if (this.id) {
+                const sameAsLive = !!state && !!state.song && state.song.id === this.id && livePlaying;
+                if (sameAsLive) {
+                    // 这首已经在播：直接接管，别 stop + 重新下载，负责桌面会「断一下」
+                    this.applyStateSong(state);
+                    this.queueIdx = state.queueIndex >= 0 ? state.queueIndex : this.queueIdx;
+                    this.playPosition = Number(info.position) > 0 ? Number(info.position) : this.playPosition;
+                    this.playDuration = Number(info.duration) > 0 ? Number(info.duration) : this.playDuration;
+                    this.playing = !!info.playing;
+                    this.playPaused = !!info.paused;
+                    this.loadLyrics();
+                    if (this.playing || this.playPaused) { this.startTimer(); }
+                    this.$forceUpdate();
+                    return;
+                }
+                this.loadLyrics();
+                setTimeout(() => { this.startPlayback(false); }, 120);
+                return;
+            }
+
+            if (!state || !state.song) { return; }
+            this.applyStateSong(state);
+            if (info) {
+                this.playing = !!info.playing;
+                this.playPaused = !!info.paused;
+                if (Number(info.position) > 0) { this.playPosition = Number(info.position); }
+                if (Number(info.duration) > 0) { this.playDuration = Number(info.duration); }
+            }
+            this.loadLyrics();
+            this.$forceUpdate();
+            if (this.playing || this.playPaused) { this.startTimer(); }
+        },
+
         // 本框架页面关闭走 onUnload/onHide，不保证触发 Vue 的 unmounted
         onUnload() {
             this.persist();
@@ -284,11 +333,14 @@ const musicPlayer = defineComponent({
                         if (this.playPosition < 1500 && this.playDuration > 5000) {
                             this.playError = '播放失败：音频解码失败';
                             showError(this.playError);
+                            this.stopTimer();
+                            this.persist();
                         } else {
                             this.playPosition = this.playDuration || this.playPosition;
+                            this.stopTimer();
+                            this.persist();
+                            this.onTrackEnded();
                         }
-                        this.stopTimer();
-                        this.persist();
                     } else if (this.playing && !info.playing && !info.paused) {
                         this.playing = false;
                     }
@@ -302,9 +354,86 @@ const musicPlayer = defineComponent({
 
         async ensureLocalAudio(): Promise<void> {
             if (this.playLocalPath) { return; }
-            const result = await ensureLocalAudio(this.song, this.playUrl, this.playLocalPath);
+            const result = await ensureLocalAudio(this.song, this.playUrl, this.playLocalPath, (progress) => {
+                this.status = progress.total > 0 ? `正在缓存音频 ${progress.percent}%` : '正在缓存音频…';
+                this.$forceUpdate();
+            });
             this.playUrl = result.url;
             this.playLocalPath = result.localPath;
+        },
+
+        onTrackEnded() {
+            if (this.playMode === 'single') {
+                this.startPlayback(false);
+                return;
+            }
+            if (this.queue.length > 1) {
+                const next = this.queueIdx + 1 >= this.queue.length ? 0 : this.queueIdx + 1;
+                if (this.playMode === 'order' && next === 0) { return; }
+                this.playTrack(next);
+            }
+        },
+
+        async playTrack(index: number) {
+            const song = this.queue[index];
+            if (!song || !song.id || this.playLoading) { return; }
+            this.queueIdx = index;
+            this.id = song.id;
+            this.source = song.source;
+            this.name = song.name;
+            this.artist = song.artist;
+            this.album = song.album;
+            this.pic = song.pic;
+            this.duration = song.duration;
+            this.playLocalPath = '';
+            this.playUrl = '';
+            this.playPosition = 0;
+            this.playDuration = song.duration > 0 ? Math.round(song.duration * 1000) : 0;
+            this.playError = '';
+            this.lyrics = [];
+            this.lyricIndex = 0;
+            this.$forceUpdate();
+            this.loadLyrics();
+            await this.startPlayback(false);
+        },
+
+        playPrev() {
+            if (this.queue.length <= 1) {
+                this.startPlayback(false);
+                return;
+            }
+            const index = this.queueIdx <= 0 ? this.queue.length - 1 : this.queueIdx - 1;
+            this.playTrack(index);
+        },
+
+        playNext() {
+            if (this.queue.length <= 1) {
+                this.startPlayback(false);
+                return;
+            }
+            const index = this.queueIdx + 1 >= this.queue.length ? 0 : this.queueIdx + 1;
+            this.playTrack(index);
+        },
+
+        cycleMode() {
+            if (this.playMode === 'order') { this.playMode = 'loop'; }
+            else if (this.playMode === 'loop') { this.playMode = 'single'; }
+            else { this.playMode = 'order'; }
+            this.persist();
+            this.$forceUpdate();
+        },
+
+        cycleSpeed() {
+            const options = [1, 1.25, 1.5, 0.75];
+            const index = options.indexOf(this.speed);
+            this.speed = options[(index + 1) % options.length];
+            try {
+                (this.player || Player).control('speed', this.speed);
+            } catch {
+                // 忽略变速异常
+            }
+            this.persist();
+            this.$forceUpdate();
         },
 
         async startPlayback(resume: boolean) {
