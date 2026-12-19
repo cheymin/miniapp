@@ -72,7 +72,15 @@
     width: 420px;
     padding: 10px 12px;
     background-color: #171a22;
-    border-radius: 14px;
+    border-width: 1px;
+    border-color: #232838;
+    border-radius: 16px;
+    animation: owUp 0.32s ease-out both;
+}
+
+@keyframes owUp {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
 }
 
 .ow-login-title {
@@ -154,6 +162,7 @@
     padding: 5px 8px 4px;
     display: flex;
     flex-direction: column;
+    animation: owUp 0.3s ease-out both;
 }
 
 .ow-messages {
@@ -178,6 +187,7 @@
     font-size: 14px;
     line-height: 20px;
     color: #ffffff;
+    animation: owUp 0.24s ease-out both;
 }
 
 .ow-msg-user {
@@ -303,7 +313,10 @@
     width: 320px;
     padding: 10px;
     background-color: #171a22;
-    border-radius: 14px;
+    border-width: 1px;
+    border-color: #2a2f44;
+    border-radius: 16px;
+    animation: owUp 0.22s ease-out both;
 }
 
 .ow-model-title {

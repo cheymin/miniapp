@@ -12,6 +12,9 @@ Bson::object statusObject(TransferServer* server, const std::string& error = std
         {"url", server->url()},
         {"root", server->root()},
         {"error", error},
+        {"uploading", server->uploading()},
+        {"uploadReceived", server->uploadReceived()},
+        {"uploadTotal", server->uploadTotal()},
     };
     return result;
 }

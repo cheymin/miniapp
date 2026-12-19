@@ -60,7 +60,7 @@
                         <text :class="'ow-msg ow-msg-' + msg.role">{{ msg.content }}</text>
                     </div>
                     <text v-if="sending" class="ow-typing">正在思考…</text>
-                    <text v-if="!messages.length && !sending" class="ow-empty">连接已就绪，点击下方输入框开始对话</text>
+                    <text v-if="!messages.length && !sending" class="ow-empty">连接已就绪（{{ capabilityText }}），点击下方输入框开始对话</text>
                     <div ref="bottomAnchor" class="ow-anchor"></div>
                 </scroller>
                 <div class="ow-input-row">

@@ -3,6 +3,8 @@
 import { defineComponent } from 'vue';
 import { showError, showSuccess, showWarning } from '../../components/ToastMessage';
 import { openSystemInput } from '../../utils/systemInput';
+import { exec, shellQuote, statPath } from '../../utils/nativeShell';
+import { normalizeImageUrl } from '../../utils/imageUtils';
 import {
     defaultMemosConfig,
     loadMemosConfig,
@@ -34,14 +36,12 @@ const memos = defineComponent({
             deletedIds: [] as string[],
             draft: '',
             stateUpdatedAt: 0,
+            imageMap: {} as Record<string, string[]>,
+            imageDirReady: false,
         };
     },
 
     mounted() {
-        this.bootstrap();
-    },
-
-    onShow() {
         this.bootstrap();
     },
 
@@ -69,6 +69,122 @@ const memos = defineComponent({
             this.memos = state.memos.slice();
             this.deletedIds = state.deletedIds.slice();
             this.stateUpdatedAt = state.updatedAt;
+            this.loadMemoImages();
+        },
+
+        memoText(content: string): string {
+            return String(content || '')
+                .replace(/!\[[^\]]*\]\([^)]+\)/g, '')
+                .replace(/<img[^>]*>/gi, '')
+                .trim();
+        },
+
+        extractImageUrls(content: string): string[] {
+            const text = String(content || '');
+            const urls: string[] = [];
+            const seen: Record<string, boolean> = Object.create(null);
+            const push = (url: string) => {
+                const value = String(url || '').trim().replace(/^<|>$/g, '');
+                if (!value || seen[value]) { return; }
+                if (!/^https?:\/\//i.test(value) && !value.startsWith('/') && !value.startsWith('attachment:')) { return; }
+                seen[value] = true;
+                urls.push(value);
+            };
+            const md = /!\[[^\]]*\]\(\s*([^)\s]+)(?:\s+"[^"]*")?\s*\)/g;
+            let match = md.exec(text);
+            while (match) {
+                push(match[1]);
+                match = md.exec(text);
+            }
+            const img = /<img[^>]+src=["']([^"']+)["']/gi;
+            match = img.exec(text);
+            while (match) {
+                push(match[1]);
+                match = img.exec(text);
+            }
+            return urls;
+        },
+
+        resolveMemoUrl(raw: string): string {
+            const value = String(raw || '').trim();
+            if (!value) { return ''; }
+            if (value.indexOf('attachment:') === 0) {
+                const name = value.slice('attachment:'.length);
+                return `${this.baseUrl}/o/r/${encodeURIComponent(name)}`;
+            }
+            if (/^https?:\/\//i.test(value)) { return value; }
+            if (value.startsWith('//')) { return `https:${value}`; }
+            if (value.startsWith('/')) { return `${this.baseUrl}${value}`; }
+            return `${this.baseUrl}/${value}`;
+        },
+
+        hashUrl(value: string): string {
+            let hash = 0;
+            for (let i = 0; i < value.length; i += 1) {
+                hash = ((hash << 5) - hash + value.charCodeAt(i)) | 0;
+            }
+            return Math.abs(hash).toString(36);
+        },
+
+        async cacheMemoImage(url: string): Promise<string> {
+            if (!url) { return ''; }
+            const clean = url.split('?')[0];
+            const extMatch = clean.match(/\.(png|jpe?g|gif|webp|bmp)$/i);
+            const ext = extMatch ? extMatch[0].toLowerCase() : '.img';
+            const file = `/userdisk/.cheymin/memos/images/${this.hashUrl(url)}${ext}`;
+            try {
+                const existing = await statPath(file);
+                if (existing && existing.size > 0) { return file; }
+            } catch {
+                // 缓存不存在
+            }
+            if (!this.imageDirReady) {
+                await exec(`mkdir -p ${shellQuote('/userdisk/.cheymin/memos/images')}`);
+                this.imageDirReady = true;
+            }
+            const token = (this.config && this.config.token) || '';
+            const header = token ? ` -H ${shellQuote(`Authorization: Bearer ${token}`)}` : '';
+            const tmp = `${file}.part`;
+            try {
+                await exec(`curl -s -k -L --connect-timeout 8 --max-time 25${header} -o ${shellQuote(tmp)} ${shellQuote(url)}`);
+                const info = await statPath(tmp);
+                if (info && info.size > 0) {
+                    await exec(`mv -f ${shellQuote(tmp)} ${shellQuote(file)}`);
+                    return file;
+                }
+                await exec(`rm -f ${shellQuote(tmp)} 2>/dev/null; true`);
+            } catch {
+                // 下载失败时回退到远程地址
+            }
+            return '';
+        },
+
+        async loadMemoImages() {
+            const memos = this.memos.slice();
+            const immediate: Record<string, string[]> = {};
+            memos.forEach((memo) => {
+                const urls = this.extractImageUrls(memo.content);
+                if (urls.length) {
+                    immediate[memo.id] = urls.map((url) => normalizeImageUrl(this.resolveMemoUrl(url)));
+                }
+            });
+            this.imageMap = immediate;
+            this.$forceUpdate();
+
+            for (const memo of memos) {
+                const urls = this.extractImageUrls(memo.content);
+                if (!urls.length) { continue; }
+                const display: string[] = [];
+                for (const raw of urls) {
+                    const abs = this.resolveMemoUrl(raw);
+                    const local = await this.cacheMemoImage(abs);
+                    display.push(normalizeImageUrl(local || abs));
+                }
+                if (this.memos.some((item) => item.id === memo.id)) {
+                    this.imageMap = { ...this.imageMap, [memo.id]: display };
+                    this.$forceUpdate();
+                }
+            }
         },
 
         currentState(): MemosState {
@@ -209,6 +325,7 @@ const memos = defineComponent({
             this.draft = '';
             this.$forceUpdate();
             await saveMemosState(this.currentState());
+            this.loadMemoImages();
             showSuccess('已保存');
             if (this.configured && this.config.token) {
                 this.syncNow(true);
@@ -226,6 +343,7 @@ const memos = defineComponent({
                     memo.pending = true;
                     this.$forceUpdate();
                     await saveMemosState(this.currentState());
+                    this.loadMemoImages();
                     if (this.configured && this.config.token) { this.syncNow(true); }
                 }
             );

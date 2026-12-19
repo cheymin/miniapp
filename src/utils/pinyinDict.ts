@@ -9,7 +9,7 @@
 // 首次检测到词库文件时用设备自带的 awk 建立按首字母拆分的索引，
 // 之后按键查询只 grep 对应的小文件，避免把十几 MB 词库读进 QuickJS 内存。
 
-import { exec, exists, list, readText, shellQuote, writeText } from './nativeShell';
+import { exec, exists, list, readText, shellQuote, statPath, writeText } from './nativeShell';
 import { withTimeout } from './async';
 
 export interface PinyinCandidate {
@@ -389,4 +389,177 @@ export async function hasDictSource(): Promise<boolean> {
 
 export async function dictDirExists(): Promise<boolean> {
     return exists(DICT_DIR);
+}
+
+// ===== 一键下载词库（GitHub 优先走镜像源，失败回退直连） =====
+
+export interface DictPresetFile {
+    name: string;
+    url: string;
+    size: number;
+}
+
+export interface DictPreset {
+    id: string;
+    name: string;
+    description: string;
+    files: DictPresetFile[];
+    totalSize: number;
+}
+
+export interface DictDownloadState {
+    active: boolean;
+    presetId: string;
+    presetName: string;
+    fileIndex: number;
+    fileCount: number;
+    fileName: string;
+    downloaded: number;
+    total: number;
+    percent: number;
+    message: string;
+}
+
+const DICT_MIRROR_PATTERN = 'https://proxy.langningchen.com/{url}';
+
+export const DICT_PRESETS: DictPreset[] = [
+    {
+        id: 'lite',
+        name: '精简词库',
+        description: '雾凇拼音 8105 单字 + base 词组',
+        files: [
+            { name: '8105.dict.yaml', url: 'https://raw.githubusercontent.com/iDvel/rime-ice/main/cn_dicts/8105.dict.yaml', size: 115728 },
+            { name: 'base.dict.yaml', url: 'https://raw.githubusercontent.com/iDvel/rime-ice/main/cn_dicts/base.dict.yaml', size: 16609293 },
+        ],
+        totalSize: 16725021,
+    },
+    {
+        id: 'full',
+        name: '完整词库',
+        description: '万象拼音 jichu 主词库 + zi 单字 + shici 诗词',
+        files: [
+            { name: 'zi.dict.yaml', url: 'https://raw.githubusercontent.com/amzxyz/rime-wanxiang-data/wanxiang/dicts/zi.dict.yaml', size: 616595 },
+            { name: 'jichu.dict.yaml', url: 'https://raw.githubusercontent.com/amzxyz/rime-wanxiang-data/wanxiang/dicts/jichu.dict.yaml', size: 51193979 },
+            { name: 'shici.dict.yaml', url: 'https://raw.githubusercontent.com/amzxyz/rime-wanxiang-data/wanxiang/dicts/shici.dict.yaml', size: 16425179 },
+        ],
+        totalSize: 68235753,
+    },
+];
+
+let downloadState: DictDownloadState = {
+    active: false,
+    presetId: '',
+    presetName: '',
+    fileIndex: 0,
+    fileCount: 0,
+    fileName: '',
+    downloaded: 0,
+    total: 0,
+    percent: 0,
+    message: '',
+};
+
+export function getDictDownloadState(): DictDownloadState {
+    return { ...downloadState };
+}
+
+async function downloadOne(url: string, target: string, baseBytes: number, expectedSize: number): Promise<boolean> {
+    await exec(`rm -f ${shellQuote(target)}`);
+    const timer = setInterval(async () => {
+        try {
+            const info = await statPath(target);
+            if (info) {
+                downloadState.downloaded = baseBytes + info.size;
+                downloadState.percent = downloadState.total > 0
+                    ? Math.min(99, Math.round((downloadState.downloaded / downloadState.total) * 100))
+                    : 0;
+            }
+        } catch {
+            // 忽略轮询错误
+        }
+    }, 600) as unknown as number;
+    try {
+        const cmd =
+            `curl -s -k -L --connect-timeout 10 --max-time 600 ` +
+            `-o ${shellQuote(target)} -w '%{http_code} %{size_download}' ${shellQuote(url)}`;
+        const meta = await withTimeout(exec(cmd), 620000, '');
+        const parts = String(meta || '').trim().split(/\s+/);
+        const code = Number(parts[0]) || 0;
+        const info = await statPath(target);
+        const size = info ? info.size : 0;
+        return code >= 200 && code < 300 && size >= Math.floor(expectedSize * 0.9);
+    } catch {
+        return false;
+    } finally {
+        clearInterval(timer);
+    }
+}
+
+export async function downloadDictPreset(presetId: string): Promise<{ ok: boolean; error?: string }> {
+    if (downloadState.active) { return { ok: false, error: '正在下载词库，请稍候' }; }
+    const preset = DICT_PRESETS.find((item) => item.id === presetId);
+    if (!preset) { return { ok: false, error: '未知词库类型' }; }
+
+    downloadState = {
+        active: true,
+        presetId: preset.id,
+        presetName: preset.name,
+        fileIndex: 0,
+        fileCount: preset.files.length,
+        fileName: '',
+        downloaded: 0,
+        total: preset.totalSize,
+        percent: 0,
+        message: `准备下载${preset.name}…`,
+    };
+
+    const tempFiles: { part: string; final: string }[] = [];
+    try {
+        await ensureDictDir();
+        let completed = 0;
+        for (let i = 0; i < preset.files.length; i += 1) {
+            const file = preset.files[i];
+            const part = `${DICT_DIR}/.${file.name}.part`;
+            const finalPath = `${DICT_DIR}/${file.name}`;
+            tempFiles.push({ part, final: finalPath });
+            downloadState.fileIndex = i;
+            downloadState.fileName = file.name;
+            downloadState.message = `正在下载 ${file.name}（${i + 1}/${preset.files.length}）`;
+            const mirrorUrl = DICT_MIRROR_PATTERN.replace('{url}', file.url);
+            let ok = await downloadOne(mirrorUrl, part, completed, file.size);
+            if (!ok) {
+                downloadState.message = `镜像失败，改用直连 ${file.name}`;
+                ok = await downloadOne(file.url, part, completed, file.size);
+            }
+            if (!ok) { throw new Error(`下载 ${file.name} 失败，请检查网络`); }
+            completed += file.size;
+            downloadState.downloaded = completed;
+            downloadState.percent = Math.min(99, Math.round((completed / preset.totalSize) * 100));
+        }
+
+        await exec(`cd ${shellQuote(DICT_DIR)} && rm -f -- *.txt *.tsv *.yaml *.yml 2>/dev/null; true`);
+        for (const item of tempFiles) {
+            await exec(`mv -f ${shellQuote(item.part)} ${shellQuote(item.final)}`);
+        }
+        await exec(`rm -rf ${shellQuote(INDEX_DIR)}`);
+        clearCache();
+        downloadState.active = false;
+        downloadState.downloaded = preset.totalSize;
+        downloadState.total = preset.totalSize;
+        downloadState.percent = 100;
+        downloadState.message = '下载完成，正在构建词库索引…';
+        ensureDictIndex(true).then((status) => {
+            if (!downloadState.active) {
+                downloadState.message = status.ready ? '词库已就绪' : (status.message || '索引构建完成');
+            }
+        }).catch(() => undefined);
+        return { ok: true };
+    } catch (e) {
+        for (const item of tempFiles) {
+            exec(`rm -f ${shellQuote(item.part)} 2>/dev/null; true`).catch(() => undefined);
+        }
+        downloadState.active = false;
+        downloadState.message = String(e || '下载失败');
+        return { ok: false, error: downloadState.message };
+    }
 }

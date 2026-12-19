@@ -2,7 +2,7 @@
 // 使用邮箱 + 密码登录上游实例，保存令牌后通过 /api/chat/completions 对话；
 // 对话记录保存在本机 JSON，离线也能查看历史。
 
-import { readText, writeText } from './nativeShell';
+import { exec, readText, shellQuote, writeText } from './nativeShell';
 import { errorMessageFrom, httpRequest, normalizeBaseUrl } from './httpClient';
 
 export interface OpenWebUIConfig {
@@ -11,6 +11,8 @@ export interface OpenWebUIConfig {
     token: string;
     userId: string;
     name: string;
+    toolIds: string[];
+    machineId: string;
 }
 
 export interface ChatMessage {
@@ -43,7 +45,7 @@ function unwrap(json: any): any {
 }
 
 export function defaultOpenWebUIConfig(): OpenWebUIConfig {
-    return { baseUrl: '', email: '', token: '', userId: '', name: '' };
+    return { baseUrl: '', email: '', token: '', userId: '', name: '', toolIds: [], machineId: '' };
 }
 
 export async function loadOpenWebUIConfig(): Promise<OpenWebUIConfig> {
@@ -56,6 +58,8 @@ export async function loadOpenWebUIConfig(): Promise<OpenWebUIConfig> {
             token: asText(data.token),
             userId: asText(data.userId),
             name: asText(data.name),
+            toolIds: Array.isArray(data.toolIds) ? data.toolIds.filter((id: any) => typeof id === 'string') : [],
+            machineId: asText(data.machineId),
         };
     } catch {
         return defaultOpenWebUIConfig();
@@ -63,12 +67,15 @@ export async function loadOpenWebUIConfig(): Promise<OpenWebUIConfig> {
 }
 
 export async function saveOpenWebUIConfig(config: OpenWebUIConfig): Promise<void> {
+    await exec(`mkdir -p ${shellQuote(DIR)}`);
     await writeText(CONFIG_PATH, JSON.stringify({
         baseUrl: normalizeBaseUrl(config.baseUrl),
         email: asText(config.email),
         token: asText(config.token),
         userId: asText(config.userId),
         name: asText(config.name),
+        toolIds: Array.isArray(config.toolIds) ? config.toolIds : [],
+        machineId: asText(config.machineId),
     }));
 }
 
@@ -111,6 +118,7 @@ export async function loadOpenChats(): Promise<OpenChat[]> {
 }
 
 export async function saveOpenChats(chats: OpenChat[]): Promise<void> {
+    await exec(`mkdir -p ${shellQuote(DIR)}`);
     await writeText(CHATS_PATH, JSON.stringify({ chats }));
 }
 
@@ -146,6 +154,8 @@ export async function signinOpenWebUI(baseUrlInput: string, email: string, passw
                 token,
                 userId: asText(user.id),
                 name: asText(user.name) || asText(user.username),
+                toolIds: [],
+                machineId: '',
             };
         } catch (e) {
             lastError = String(e || lastError);
@@ -227,6 +237,50 @@ function parseStreamContent(raw: string): string {
     return output;
 }
 
+async function fetchListIds(config: OpenWebUIConfig, paths: string[]): Promise<string[]> {
+    for (const path of paths) {
+        try {
+            const response = await httpRequest(`${config.baseUrl}${path}`, {
+                headers: authHeaders(config),
+                timeoutSec: 15,
+            });
+            if (!response.ok) { continue; }
+            const data = response.json;
+            const list = Array.isArray(data)
+                ? data
+                : (data && Array.isArray(data.data) ? data.data : (data && Array.isArray(data.tools) ? data.tools : (data && Array.isArray(data.machines) ? data.machines : [])));
+            const ids: string[] = [];
+            list.forEach((item: any) => {
+                if (typeof item === 'string') {
+                    if (item && ids.indexOf(item) < 0) { ids.push(item); }
+                } else if (item && typeof item === 'object') {
+                    const id = asText(item.id) || asText(item.name);
+                    if (id && ids.indexOf(id) < 0) { ids.push(id); }
+                }
+            });
+            return ids;
+        } catch {
+            // 尝试下一个路径
+        }
+    }
+    return [];
+}
+
+/**
+ * 拉取当前账号可用的工具和机器，对话时一起传给 OpenWebUI，
+ * 让笔上对话也能使用网页端同样的联网、工具和电脑操作能力。
+ */
+export async function refreshOpenWebUICapabilities(config: OpenWebUIConfig): Promise<OpenWebUIConfig> {
+    if (!config.token) { return config; }
+    const toolIds = await fetchListIds(config, ['/api/v1/tools/', '/api/v1/tools', '/api/tools/']);
+    const machineIds = await fetchListIds(config, ['/api/v1/machines/', '/api/v1/machines', '/api/machines/']);
+    return {
+        ...config,
+        toolIds,
+        machineId: machineIds.length ? machineIds[0] : '',
+    };
+}
+
 export async function openWebUIChat(
     config: OpenWebUIConfig,
     model: string,
@@ -234,7 +288,22 @@ export async function openWebUIChat(
 ): Promise<string> {
     if (!config.token) { throw new Error('未登录 OpenWebUI'); }
     if (!model) { throw new Error('请先选择模型'); }
-    const body = { model, messages, stream: false };
+    const body: any = {
+        model,
+        messages,
+        stream: false,
+        features: {
+            web_search: true,
+            image_generation: false,
+            code_interpreter: true,
+        },
+    };
+    if (Array.isArray(config.toolIds) && config.toolIds.length) {
+        body.tool_ids = config.toolIds;
+    }
+    if (config.machineId) {
+        body.machine_id = config.machineId;
+    }
     let response = await httpRequest(`${config.baseUrl}/api/chat/completions`, {
         method: 'POST',
         headers: authHeaders(config),

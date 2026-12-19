@@ -312,8 +312,28 @@
                                 </div>
                                 <text class="as-row-value">导入</text>
                             </div>
+                            <div class="as-row as-row-line" @click="downloadPreset('lite')">
+                                <div class="as-row-body">
+                                    <text class="as-row-title">下载精简词库</text>
+                                    <text class="as-row-sub" lines="1">雾凇拼音 8105 + base · 约 16.7MB</text>
+                                </div>
+                                <text class="as-row-value">{{ dictDownload.active && dictDownload.presetId === 'lite' ? '下载中' : '下载' }}</text>
+                            </div>
+                            <div class="as-row as-row-line" @click="downloadPreset('full')">
+                                <div class="as-row-body">
+                                    <text class="as-row-title">下载完整词库</text>
+                                    <text class="as-row-sub" lines="1">万象拼音 jichu + zi + shici · 约 68.2MB</text>
+                                </div>
+                                <text class="as-row-value">{{ dictDownload.active && dictDownload.presetId === 'full' ? '下载中' : '下载' }}</text>
+                            </div>
+                            <div v-if="dictDownload.active || dictDownload.message" class="st-dict-progress">
+                                <div class="st-dict-track">
+                                    <div class="st-dict-fill" :style="{ width: (dictDownload.percent || 0) + '%' }"></div>
+                                </div>
+                                <text class="st-dict-text" lines="2">{{ dictDownload.message }} · {{ formatDictSize(dictDownload.downloaded) }} / {{ formatDictSize(dictDownload.total) }} ({{ dictDownload.percent }}%)</text>
+                            </div>
                         </div>
-                        <text class="as-tip">支持 Rime 词库（.dict.yaml，建议同时放入雾凇拼音的 8105.dict.yaml 单字库和 base.dict.yaml 词组库）和简单格式（拼音 制表符 词1 词2）。也可以直接把词库文件推送到 {{ dictDir }} 目录。</text>
+                        <text class="as-tip">支持 Rime 词库（.dict.yaml，带声调也可）和简单格式（拼音 制表符 词1 词2）。可直接一键下载精简/完整词库（优先镜像源），也可以把词库文件推送到 {{ dictDir }} 目录后点“导入词库”。</text>
                     </div>
 
                     <!-- 存储 -->

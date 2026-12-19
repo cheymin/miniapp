@@ -2,7 +2,7 @@
 // 首次使用通过用户名 + 密码登录上游实例并保存令牌；
 // 之后记录先写入本地 JSON（断网可用），联网时与上游实例合并同步。
 
-import { readText, writeText } from './nativeShell';
+import { exec, readText, shellQuote, writeText } from './nativeShell';
 import { errorMessageFrom, httpRequest, normalizeBaseUrl } from './httpClient';
 
 export interface MemosConfig {
@@ -106,6 +106,7 @@ export async function saveMemosConfig(config: MemosConfig): Promise<void> {
         token: asText(config.token),
         userId: asText(config.userId),
     };
+    await exec(`mkdir -p ${shellQuote(DIR)}`);
     await writeText(CONFIG_PATH, JSON.stringify(next));
 }
 
@@ -141,6 +142,7 @@ export async function loadMemosState(): Promise<MemosState> {
 
 export async function saveMemosState(state: MemosState): Promise<void> {
     state.updatedAt = Date.now();
+    await exec(`mkdir -p ${shellQuote(DIR)}`);
     await writeText(STATE_PATH, JSON.stringify(state));
 }
 

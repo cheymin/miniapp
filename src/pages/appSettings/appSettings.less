@@ -177,6 +177,12 @@
     background-color: #1c1c1e;
     border-radius: 11px;
     overflow: hidden;
+    animation: asUp 0.24s ease-out both;
+}
+
+@keyframes asUp {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
 }
 
 .as-row {
@@ -257,6 +263,32 @@
 
 .st-info-wide {
     width: 100%;
+}
+
+.st-dict-progress {
+    padding: 6px 8px 8px;
+    border-top-width: 1px;
+    border-top-color: #2c2c2e;
+}
+
+.st-dict-track {
+    height: 4px;
+    background-color: #2c2c2e;
+    border-radius: 2px;
+    overflow: hidden;
+}
+
+.st-dict-fill {
+    height: 4px;
+    background-color: #0a84ff;
+    border-radius: 2px;
+}
+
+.st-dict-text {
+    margin-top: 4px;
+    font-size: 8px;
+    line-height: 11px;
+    color: #8e8e93;
 }
 
 .st-info-label {

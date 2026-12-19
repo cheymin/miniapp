@@ -308,6 +308,8 @@ li:last-child{border-bottom:0}
 .ops button{height:30px;padding:0 10px;font-size:12px;border-radius:8px;background:#232744;color:#cfd5ff;font-weight:500}
 .ops button.del{background:#3a1e25;color:#ff8f98}
 .st{font-size:12px;color:#8f96b8;margin-top:8px;min-height:16px}
+.prog{height:6px;border-radius:3px;background:#232744;overflow:hidden;margin-top:10px;display:none}
+.prog-fill{height:6px;width:0;background:linear-gradient(90deg,#5b6cff,#7ee0ff);border-radius:3px;transition:width .15s}
 .empty{text-align:center;color:#7f86a8;font-size:13px;padding:24px 0}
 @media(max-width:520px){li{align-items:flex-start;flex-direction:column}.ops{width:100%}.ops button{flex:1}}
 </style></head><body>
@@ -321,6 +323,7 @@ li:last-child{border-bottom:0}
       <label class="btn" id="upFolderBtn" style="display:__FOLDER_DISPLAY__">上传文件夹<input type="file" id="ff" multiple webkitdirectory></label>
       <button class="ghost" onclick="load()">刷新列表</button>
     </div>
+    <div class="prog" id="progWrap"><div class="prog-fill" id="progFill"></div></div>
     <div class="sub" style="margin:10px 0 0">支持直接上传整个文件夹（保留目录结构）</div>
   </div>
   <div class="st" id="st"></div>
@@ -371,11 +374,27 @@ function upInput(input){
     var f=files[i];var rel=f.webkitRelativePath||f.name;
     try{fd.append('file',f,rel);}catch(e){fd.append('file',f);}
   }
-  setSt('上传中…');
-  fetch('/api/upload',{method:'POST',body:fd}).then(r=>r.json()).then(d=>{
+  var wrap=document.getElementById('progWrap'),fill=document.getElementById('progFill');
+  if(wrap){wrap.style.display='block';fill.style.width='0%';}
+  setSt('上传中 0%');
+  var xhr=new XMLHttpRequest();
+  xhr.open('POST','/api/upload');
+  xhr.upload.onprogress=function(e){
+    if(e.lengthComputable&&e.total>0){
+      var p=Math.round(e.loaded/e.total*100);
+      if(fill)fill.style.width=p+'%';
+      setSt('上传中 '+p+'% · '+fmt(e.loaded)+' / '+fmt(e.total));
+    }
+  };
+  xhr.onload=function(){
+    var d={};try{d=JSON.parse(xhr.responseText||'{}');}catch(e){}
+    if(fill)fill.style.width='100%';
     setSt(d.ok?('已上传 '+(d.count||0)+' 个文件'):('失败：'+(d.error||'未知错误')));
     input.value='';load();
-  }).catch(e=>setSt('上传失败：'+e));
+    setTimeout(function(){if(wrap)wrap.style.display='none';},900);
+  };
+  xhr.onerror=function(){setSt('上传失败：网络错误');if(wrap)wrap.style.display='none';};
+  xhr.send(fd);
 }
 document.getElementById('f').addEventListener('change',function(){upInput(this)})
 document.getElementById('ff').addEventListener('change',function(){upInput(this)})
@@ -398,7 +417,7 @@ struct Request
     }
 };
 
-bool readRequest(int fd, Request& req)
+bool readRequest(int fd, Request& req, TransferServer* server)
 {
     std::string raw;
     char buffer[8192];
@@ -453,14 +472,19 @@ bool readRequest(int fd, Request& req)
     if (!cl.empty()) length = static_cast<size_t>(::strtoull(cl.c_str(), nullptr, 10));
     if (length > kMaxBody) return false;
 
+    const bool trackUpload = server && req.method == "POST" && req.path == "/api/upload";
+    if (trackUpload) server->beginUpload(static_cast<long long>(length));
     req.body = rest;
+    if (trackUpload) server->updateUpload(static_cast<long long>(req.body.size()));
     while (req.body.size() < length)
     {
         ssize_t got = ::recv(fd, buffer, sizeof(buffer), 0);
         if (got <= 0) break;
         req.body.append(buffer, static_cast<size_t>(got));
+        if (trackUpload) server->updateUpload(static_cast<long long>(req.body.size()));
     }
     if (req.body.size() > length) req.body.resize(length);
+    if (trackUpload) server->updateUpload(static_cast<long long>(req.body.size()));
     return true;
 }
 
@@ -542,6 +566,40 @@ std::string TransferServer::url() const
 {
     std::lock_guard<std::mutex> lock(mutex);
     return shareUrl;
+}
+
+void TransferServer::beginUpload(long long total)
+{
+    uploadTotalBytes = total > 0 ? total : 0;
+    uploadReceivedBytes = 0;
+    uploadActive = true;
+}
+
+void TransferServer::updateUpload(long long received)
+{
+    uploadReceivedBytes = received > 0 ? received : 0;
+}
+
+void TransferServer::endUpload()
+{
+    uploadActive = false;
+    uploadReceivedBytes = 0;
+    uploadTotalBytes = 0;
+}
+
+bool TransferServer::uploading() const
+{
+    return uploadActive.load();
+}
+
+long long TransferServer::uploadReceived() const
+{
+    return uploadReceivedBytes.load();
+}
+
+long long TransferServer::uploadTotal() const
+{
+    return uploadTotalBytes.load();
 }
 
 bool TransferServer::start(int port, const std::string& root, int& actualPort,
@@ -685,7 +743,7 @@ void TransferServer::respond(int fd, int code, const std::string& status, const 
 void TransferServer::handleClient(int fd)
 {
     Request req;
-    if (!readRequest(fd, req)) return;
+    if (!readRequest(fd, req, this)) return;
 
     if (req.method == "GET" && (req.path == "/" || req.path == "/index.html"))
     {
@@ -783,6 +841,7 @@ void TransferServer::handleClient(int fd)
     if (req.path == "/api/upload" && req.method == "POST")
     {
         handleUpload(fd, req.header("content-type"), req.body);
+        endUpload();
         return;
     }
 

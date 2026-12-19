@@ -321,6 +321,9 @@
 import { Shell } from 'langningchen';
 import { DICT_DIR, ensureDictIndex, getDictStatus, lookupPinyinAsync, lookupT9Async } from '../../utils/pinyinDict';
 import { openSystemInput } from '../../utils/systemInput';
+import { exec, readText, shellQuote, writeText } from '../../utils/nativeShell';
+
+const TERMINAL_CLIPBOARD_PATH = '/userdisk/.cheymin/keyboard/terminal_clipboard.json';
 
 const bridgeShell = {
   openPty: function () {
@@ -661,6 +664,7 @@ export default {
     var self = this;
     self.buf = new TermBuffer(function (line) { self.addScrollback(line); });
     self.refreshScreen();
+    self.loadClipboardHistory();
     setTimeout(function () { self.initShell(); }, 300);
     getDictStatus().then(function (status) {
       self.dictReady = !!(status && status.ready);
@@ -1305,15 +1309,27 @@ export default {
       this.currentLayout = id;
     },
     loadClipboardHistory() {
-      try {
-        if (this.Dbase) {
-          var arr = this.Dbase.read('tools_clipboard_history');
-          if (Array.isArray(arr)) this.clipboardHistory = arr.slice(0, this.clipMaxHistory);
-        }
-      } catch (e) {}
+      var self = this;
+      readText(TERMINAL_CLIPBOARD_PATH).then(function (raw) {
+        try {
+          if (!raw || raw.trim().charAt(0) !== '{') return;
+          var data = JSON.parse(raw);
+          if (typeof data.clipboard === 'string') self.clipboard = data.clipboard;
+          if (Array.isArray(data.history)) {
+            self.clipboardHistory = data.history.filter(function (x) { return typeof x === 'string' && x; }).slice(0, self.clipMaxHistory);
+          }
+          self.$forceUpdate();
+        } catch (e) {}
+      }).catch(function () {});
     },
     saveClipboardHistory() {
-      try { if (this.Dbase) this.Dbase.write('tools_clipboard_history', this.clipboardHistory); } catch (e) {}
+      var self = this;
+      exec('mkdir -p ' + shellQuote(DICT_DIR)).then(function () {
+        return writeText(TERMINAL_CLIPBOARD_PATH, JSON.stringify({
+          clipboard: self.clipboard || '',
+          history: self.clipboardHistory || []
+        }));
+      }).catch(function () {});
     },
     scheduleClipboardSave() {
       var self = this;

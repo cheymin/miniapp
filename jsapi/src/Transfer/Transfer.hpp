@@ -23,6 +23,13 @@ public:
     std::string root() const;
     std::string url() const;
 
+    void beginUpload(long long total);
+    void updateUpload(long long received);
+    void endUpload();
+    bool uploading() const;
+    long long uploadReceived() const;
+    long long uploadTotal() const;
+
 private:
     void loop();
     void handleClient(int fd);
@@ -37,6 +44,9 @@ private:
     std::atomic<bool> active{false};
     std::atomic<int> listenFd{-1};
     std::atomic<int> clientFd{-1};
+    std::atomic<bool> uploadActive{false};
+    std::atomic<long long> uploadReceivedBytes{0};
+    std::atomic<long long> uploadTotalBytes{0};
     int boundPort = 0;
     std::string shareRoot;
     std::string shareUrl;

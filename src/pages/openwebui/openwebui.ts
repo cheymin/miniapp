@@ -9,6 +9,7 @@ import {
     loadOpenChats,
     loadOpenWebUIConfig,
     openWebUIChat,
+    refreshOpenWebUICapabilities,
     saveOpenChats,
     saveOpenWebUIConfig,
     signinOpenWebUI,
@@ -38,6 +39,7 @@ const openwebui = defineComponent({
             currentChatId: '',
             messages: [] as ChatMessage[],
             draft: '',
+            capabilityText: '联网与工具已启用',
         };
     },
 
@@ -63,6 +65,24 @@ const openwebui = defineComponent({
             this.$forceUpdate();
             if (this.configured) {
                 this.loadModels(true);
+                this.refreshCapabilities(true);
+            }
+        },
+
+        async refreshCapabilities(quiet = false) {
+            if (!this.configured || !this.config.token) { return; }
+            try {
+                const caps = await refreshOpenWebUICapabilities(this.config);
+                this.config = caps;
+                await saveOpenWebUIConfig(caps);
+                const parts: string[] = ['联网已启用'];
+                if (caps.toolIds && caps.toolIds.length) { parts.push(`工具 ${caps.toolIds.length} 个`); }
+                if (caps.machineId) { parts.push('电脑操作已连接'); }
+                this.capabilityText = parts.join(' · ');
+                if (!quiet) { showSuccess(`能力已同步：${this.capabilityText}`); }
+                this.$forceUpdate();
+            } catch (e) {
+                if (!quiet) { showWarning(String(e || '同步能力失败')); }
             }
         },
 
@@ -122,6 +142,7 @@ const openwebui = defineComponent({
                 showSuccess('已连接 OpenWebUI');
                 this.$forceUpdate();
                 this.loadModels(true);
+                this.refreshCapabilities(true);
             } catch (e) {
                 showError(String(e || '连接失败'));
             } finally {

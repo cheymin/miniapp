@@ -326,6 +326,9 @@
 
 import { submitKeyboardResult } from '../../utils/keyboard';
 import { DICT_DIR, ensureDictIndex, getDictStatus, lookupPinyinAsync, lookupT9Async } from '../../utils/pinyinDict';
+import { exec, readText, shellQuote, writeText } from '../../utils/nativeShell';
+
+const CLIPBOARD_PATH = '/userdisk/.cheymin/keyboard/clipboard.json';
 
 const T9_KEYS = [
   {char: 'a', num: '2', main: 'ABC'}, {char: 'd', num: '3', main: 'DEF'},
@@ -427,6 +430,7 @@ export default {
       dictHint: '',
       dictDir: DICT_DIR,
       dictSeq: 0,
+      clipSaveTimer: null,
       _charTapped: false,
       _lastTouchKey: '',
       _lastTouchAt: 0,
@@ -502,6 +506,7 @@ export default {
     this.maxlength = Number(options.maxlength) > 0 ? Number(options.maxlength) : 2048;
     this.cursorIdx = this.content.length;
     this.cursorVisible = true;
+    this.loadClipboardHistory();
     this.refreshDict();
   },
   beforeUnmount() {
@@ -817,20 +822,47 @@ export default {
         case 'theme': this.toggleTheme(); break;
       }
     },
-    // ===== 粘贴板 =====
-    loadClipboardHistory() {},
-    saveClipboardHistory() {},
-    scheduleClipboardSave() {},
+    // ===== 粘贴板（持久化到 JSON，重启后仍保留） =====
+    async loadClipboardHistory() {
+      try {
+        const raw = await readText(CLIPBOARD_PATH);
+        if (!raw || raw.trim().charAt(0) !== '{') return;
+        const data = JSON.parse(raw);
+        if (typeof data.clipboard === 'string') this.clipboard = data.clipboard;
+        if (Array.isArray(data.history)) {
+          this.clipboardHistory = data.history.filter((item) => typeof item === 'string' && item).slice(0, this.clipMaxHistory);
+        }
+        this.$forceUpdate();
+      } catch (e) { /* 读取失败时保持空历史 */ }
+    },
+    async saveClipboardHistory() {
+      try {
+        await exec(`mkdir -p ${shellQuote(DICT_DIR)}`);
+        await writeText(CLIPBOARD_PATH, JSON.stringify({
+          clipboard: this.clipboard || '',
+          history: this.clipboardHistory || []
+        }));
+      } catch (e) { /* 忽略写入失败 */ }
+    },
+    scheduleClipboardSave() {
+      if (this.clipSaveTimer) clearTimeout(this.clipSaveTimer);
+      const self = this;
+      this.clipSaveTimer = setTimeout(function () {
+        self.clipSaveTimer = null;
+        self.saveClipboardHistory();
+      }, 250);
+    },
     addToClipboardHistory(text) {
       if (!text) return;
       const idx = this.clipboardHistory.indexOf(text);
       if (idx >= 0) this.clipboardHistory.splice(idx, 1);
       this.clipboardHistory.unshift(text);
       if (this.clipboardHistory.length > this.clipMaxHistory) this.clipboardHistory = this.clipboardHistory.slice(0, this.clipMaxHistory);
+      this.scheduleClipboardSave();
     },
     pasteFromHistory(index) { const text = this.clipboardHistory[index]; if (text) this.insertLogic(text); },
-    removeClipItem(index) { this.clipboardHistory.splice(index, 1); },
-    clearClipboardHistory() { this.clipboardHistory = []; this.clipboard = ''; },
+    removeClipItem(index) { this.clipboardHistory.splice(index, 1); this.scheduleClipboardSave(); },
+    clearClipboardHistory() { this.clipboardHistory = []; this.clipboard = ''; this.scheduleClipboardSave(); },
     clipPreview(text) {
       if (!text) return '';
       const preview = String(text).replace(/\n/g, '↵');

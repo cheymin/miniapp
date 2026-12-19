@@ -43,7 +43,10 @@
                 </div>
                 <scroller class="mm-list" scroll-direction="vertical" :show-scrollbar="true">
                     <div v-for="memo in memos" :key="memo.id" class="mm-item">
-                        <text class="mm-item-text">{{ memo.content }}</text>
+                        <text v-if="memoText(memo.content)" class="mm-item-text">{{ memoText(memo.content) }}</text>
+                        <div v-if="imageMap[memo.id] && imageMap[memo.id].length" class="mm-images">
+                            <image v-for="(img, imgIdx) in imageMap[memo.id]" :key="imgIdx" class="mm-image" :src="img" resize="cover" />
+                        </div>
                         <div class="mm-item-foot">
                             <text class="mm-item-time">{{ formatTime(memo.updatedAt) }}{{ memo.pending ? ' · 待同步' : '' }}</text>
                             <text class="mm-item-action" @click.stop="editMemo(memo)">编辑</text>

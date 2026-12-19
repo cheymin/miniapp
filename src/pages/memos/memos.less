@@ -64,7 +64,15 @@
     width: 420px;
     padding: 10px 12px;
     background-color: #171a22;
-    border-radius: 14px;
+    border-width: 1px;
+    border-color: #232838;
+    border-radius: 16px;
+    animation: mmUp 0.32s ease-out both;
+}
+
+@keyframes mmUp {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
 }
 
 .mm-login-title {
@@ -146,6 +154,7 @@
     padding: 5px 8px 4px;
     display: flex;
     flex-direction: column;
+    animation: mmUp 0.3s ease-out both;
 }
 
 .mm-input-row {
@@ -192,13 +201,31 @@
     margin-bottom: 5px;
     padding: 7px 9px;
     background-color: #171a22;
-    border-radius: 11px;
+    border-width: 1px;
+    border-color: #202433;
+    border-radius: 12px;
+    animation: mmUp 0.26s ease-out both;
 }
 
 .mm-item-text {
     font-size: 12px;
     line-height: 17px;
     color: #eef1ff;
+}
+
+.mm-images {
+    margin-top: 5px;
+    flex-direction: row;
+    flex-wrap: wrap;
+}
+
+.mm-image {
+    width: 96px;
+    height: 72px;
+    margin-right: 5px;
+    margin-bottom: 4px;
+    border-radius: 9px;
+    background-color: #10121a;
 }
 
 .mm-item-foot {

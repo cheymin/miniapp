@@ -1,14 +1,14 @@
 // 设置页：移植 LoliAPP settings.vue 的侧栏导航 + 搜索 + 主面板卡片样式。
 
 import { defineComponent } from 'vue';
-import { showError, showSuccess } from '../../components/ToastMessage';
+import { showError, showSuccess, showWarning } from '../../components/ToastMessage';
 import { loadPassword, savePassword } from '../../utils/password';
 import { openSystemInput } from '../../utils/systemInput';
 import { exec } from '../../utils/nativeShell';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from '../../utils/settingsStore';
 import { APP_VERSION } from '../../utils/appInfo';
 import { EMPTY_DEVICE_STATUS, DeviceStatus, formatMb, loadDeviceStatus } from '../../utils/deviceInfo';
-import { DICT_DIR, getDictStatus, importUserDict } from '../../utils/pinyinDict';
+import { DICT_DIR, downloadDictPreset, getDictDownloadState, getDictStatus, importUserDict } from '../../utils/pinyinDict';
 import aiIcon from '../../../images/home/ai.png';
 import appsIcon from '../../../images/home/apps.png';
 import galleryIcon from '../../../images/home/gallery.png';
@@ -53,6 +53,8 @@ const appSettings = defineComponent({
             dictDir: DICT_DIR,
             dictStatusText: '正在检测词库…',
             dictReady: false,
+            dictDownload: getDictDownloadState(),
+            dictPollTimer: null as any,
             searchKeyword: '',
             activeSection: 'info',
             galleryDir: DEFAULT_SETTINGS.galleryDir,
@@ -143,6 +145,14 @@ const appSettings = defineComponent({
         this.refreshSettings();
         this.loadDeviceInfo();
         this.refreshDictStatus();
+        this.startDictPolling();
+    },
+
+    unmounted() {
+        if (this.dictPollTimer) {
+            clearInterval(this.dictPollTimer);
+            this.dictPollTimer = null;
+        }
     },
 
     onShow() {
@@ -464,6 +474,51 @@ const appSettings = defineComponent({
                 this.dictStatusText = `未导入词库，请放入 ${DICT_DIR}`;
             }
             this.$forceUpdate();
+        },
+
+        startDictPolling() {
+            if (this.dictPollTimer) { return; }
+            const self = this;
+            let wasActive = false;
+            let lastMessage = '';
+            this.dictPollTimer = setInterval(() => {
+                const state = getDictDownloadState();
+                self.dictDownload = state;
+                if (wasActive && !state.active) {
+                    self.refreshDictStatus();
+                }
+                if (state.message !== lastMessage) {
+                    lastMessage = state.message;
+                    if (state.message.indexOf('构建') >= 0) { self.refreshDictStatus(); }
+                }
+                wasActive = state.active;
+                self.$forceUpdate();
+            }, 500);
+        },
+
+        async downloadPreset(id: string) {
+            const state = getDictDownloadState();
+            if (state.active) {
+                showWarning('正在下载词库，请稍候');
+                return;
+            }
+            this.dictDownload = getDictDownloadState();
+            const result = await downloadDictPreset(id);
+            this.dictDownload = getDictDownloadState();
+            if (result.ok) {
+                showSuccess('词库下载完成，正在构建索引');
+                this.refreshDictStatus();
+            } else {
+                showError(result.error || '词库下载失败');
+            }
+            this.$forceUpdate();
+        },
+
+        formatDictSize(bytes: number): string {
+            const value = Number(bytes) || 0;
+            if (value >= 1024 * 1024) { return `${(value / 1024 / 1024).toFixed(1)}MB`; }
+            if (value >= 1024) { return `${Math.round(value / 1024)}KB`; }
+            return `${value}B`;
         },
 
         importDict() {
