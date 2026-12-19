@@ -13,8 +13,8 @@ Bson::object statusObject(TransferServer* server, const std::string& error = std
         {"root", server->root()},
         {"error", error},
         {"uploading", server->uploading()},
-        {"uploadReceived", server->uploadReceived()},
-        {"uploadTotal", server->uploadTotal()},
+        {"uploadReceived", static_cast<double>(server->uploadReceived())},
+        {"uploadTotal", static_cast<double>(server->uploadTotal())},
     };
     return result;
 }
