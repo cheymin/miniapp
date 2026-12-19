@@ -53,6 +53,7 @@
         <div class="nav-btn nav-btn-dim" :class="!darkTheme ? 't-light-navbtn-dim' : ''" @click="moveCursor('right')"><text class="nav-icon" :class="!darkTheme ? 't-light-navicon' : ''">></text></div>
         <div class="nav-btn nav-btn-dim" :class="!darkTheme ? 't-light-navbtn-dim' : ''" @click="moveCursor('end')"><text class="nav-icon" :class="!darkTheme ? 't-light-navicon' : ''">>|</text></div>
         <div class="nav-btn" :class="!darkTheme ? 't-light-navbtn' : ''" @click="toggleTheme"><text class="nav-icon" :class="!darkTheme ? 't-light-navicon' : ''">{{ darkTheme ? '亮' : '暗' }}</text></div>
+        <div class="nav-btn" :class="[!darkTheme ? 't-light-navbtn' : '', learnConfirm ? 'nav-btn-danger' : '']" @click="onClearLearningTap"><text class="nav-icon" :class="!darkTheme ? 't-light-navicon' : ''">{{ learnConfirm ? '清?' : '学' }}</text></div>
       </div>
     </div>
 
@@ -326,6 +327,7 @@
 
 import { submitKeyboardResult } from '../../utils/keyboard';
 import { DICT_DIR, ensureDictIndex, getDictStatus, lookupPinyinAsync, lookupT9Async } from '../../utils/pinyinDict';
+import { clearLearning, lastCommitted, loadLearning, predictNext, recordCommit, rerank } from '../../utils/kbdLearn';
 import { exec, readText, shellQuote, writeText } from '../../utils/nativeShell';
 
 const CLIPBOARD_PATH = '/userdisk/.cheymin/keyboard/clipboard.json';
@@ -372,6 +374,8 @@ export default {
       pinyinBuffer: '',
       candidateList: [],
       predictionList: [],
+      learnConfirm: false,
+      learnConfirmTimer: null,
       tabs: [
         { id: 'en', name: '英' },
         { id: 'cn', name: '中' },
@@ -456,7 +460,8 @@ export default {
       return this.pinyinBuffer;
     },
     candidates() {
-      return this.candidateList;
+      // 拼音缓冲为空时，候选栏让位给「下一词」预测
+      return this.candidateList.length > 0 ? this.candidateList : this.predictionList;
     },
     isChineseLayout() {
       return this.currentLayout === 'cn' || this.currentLayout === '9';
@@ -512,6 +517,8 @@ export default {
     this.cursorVisible = true;
     this.loadClipboardHistory();
     this.refreshDict();
+    // 读写学习记录只是本地小文件，异步加载，不阻塞键盘弹出
+    loadLearning().catch(function () {});
   },
   beforeUnmount() {
     if (!this.finished) {
@@ -695,7 +702,8 @@ export default {
           rank: 100 - i
         });
       }
-      this.candidateList = list;
+      // 词频只做加权，词库原有顺序仍是基础分
+      this.candidateList = rerank(list, buffer);
       this.predictionList = [];
       this.$forceUpdate();
     },
@@ -706,11 +714,49 @@ export default {
       if (!word) return;
       const consume = Math.max(1, Math.min(Number(item.consumeLength) || this.pinyinBuffer.length, this.pinyinBuffer.length || 1));
       this.insertLogic(word);
+      recordCommit(word);
       if (this.pinyinBuffer.length > 0) {
         this.pinyinBuffer = this.pinyinBuffer.slice(consume);
         if (this.pinyinBuffer.length > 0) this.updateCandidates();
-        else this.resetPinyinState();
+        else this.showPredictions();
+      } else if (item.source === 'predict') {
+        // 连着点预测词时继续链式给下一词
+        this.showPredictions();
       }
+    },
+    /** 打完一个词后，把学到的「下一词」放进候选栏 */
+    showPredictions() {
+      const words = predictNext(5);
+      this.pinyinBuffer = '';
+      this.candidateList = [];
+      this.predictionList = words.map((word) => ({
+        word,
+        source: 'predict',
+        rimeIndex: -1,
+        consumeLength: 0,
+        rank: 0,
+      }));
+      this.$forceUpdate();
+    },
+    onClearLearningTap() {
+      if (this.learnConfirm) {
+        this.learnConfirm = false;
+        if (this.learnConfirmTimer) { clearTimeout(this.learnConfirmTimer); this.learnConfirmTimer = null; }
+        clearLearning().catch(function () {});
+        this.resetPinyinState();
+        this.$forceUpdate();
+        return;
+      }
+      // 第一次点只进入确认态，3 秒内再点一次才真的清除
+      this.learnConfirm = true;
+      if (this.learnConfirmTimer) { clearTimeout(this.learnConfirmTimer); }
+      const self = this;
+      this.learnConfirmTimer = setTimeout(function () {
+        self.learnConfirm = false;
+        self.learnConfirmTimer = null;
+        self.$forceUpdate();
+      }, 3000);
+      this.$forceUpdate();
     },
     handleCNBackspace() {
       if (this.pinyinBuffer.length > 0) {
@@ -725,7 +771,11 @@ export default {
         const raw = this.pinyinBuffer;
         this.resetPinyinState();
         this.insertLogic(raw);
-      } else this.insert(' ');
+      } else {
+        this.insert(' ');
+        // 空格之后给「下一词」候选
+        if (lastCommitted()) this.showPredictions();
+      }
     },
     handleCNEnter() {
       if (this.pinyinBuffer.length > 0) {
@@ -988,6 +1038,7 @@ export default {
 .nav-btn { flex: 1; background-color: #232428; margin: 1.2px; border-radius: 7.2px; justify-content: center; align-items: center; }
 .nav-icon { color: #e3e3e3; font-size: 8.4px; }
 .nav-btn-dim { background-color: rgba(35, 36, 40, 0.45); }
+.nav-btn-danger { background-color: #8a3030; }
 .t-light-navtb { background-color: #F2F2F7; }
 .t-light-navbtn { background-color: #FFFFFF; }
 .t-light-navbtn-dim { background-color: rgba(255, 255, 255, 0.65); }
